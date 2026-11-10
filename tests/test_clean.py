@@ -79,7 +79,7 @@ def test_bbox_edges_are_inclusive():
 @pytest.mark.parametrize(
     "value",
     ["Bike", "BIKE", "bike", "Bicycle", "bicycle", "E-Bike", "E-BIKE", "e bike", "Ebike",
-     "E-Bik", "Bicyc", "bycicle", "Bicyle", "Citi Bike", "Pedal bike", "Electric Bicycle", " bike "],
+     "E-Bik", "Bicyc", "bycicle", "Bicyle", "Citi Bike", "Pedal bike", "Electric Bicycle", " bike ", "E Bike w p", "E-BIKE NO PEDALS", "Bicyclist", "CITIBIKE"],
 )
 def test_bike_values_match(value):
     assert clean.is_bike_type(value)
@@ -88,7 +88,7 @@ def test_bike_values_match(value):
 @pytest.mark.parametrize(
     "value",
     ["Sedan", "Motorbike", "Motorcycle", "Minibike", "Dirt Bike", "Moped", "E-Scooter",
-     "Pocket bike", "Station Wagon/Sport Utility Vehicle", "Bus", "", None, float("nan")],
+     "Pocket bike", "Gas bicycl", "gas bike", "Moped bike", "Pedicab", "BK", "E-Unicycle", "Station Wagon/Sport Utility Vehicle", "Bus", "", None, float("nan")],
 )
 def test_non_bike_values_do_not_match(value):
     assert not clean.is_bike_type(value)
@@ -131,3 +131,15 @@ def test_dedupe_and_datetime():
     assert list(out["hour"]) == [7, 23]
     assert out.loc[0, "day_of_week"] == 1  # Tuesday
     assert sum(s["dropped"] for s in clog.steps) == 2
+
+
+def test_other_injured_counts_unattributed_people():
+    df = pd.DataFrame([
+        _counts(number_of_persons_injured=2, number_of_cyclist_injured=1),  # 1 unattributed
+        _counts(number_of_persons_injured=1, number_of_motorist_injured=1),  # fully attributed
+        _counts(number_of_persons_killed=1),  # unattributed death
+    ])
+    out = clean.derive_severity(df)
+    assert list(out["number_of_other_injured"]) == [1, 0, 0]
+    assert list(out["other_injured_or_killed"]) == [True, False, True]
+    assert list(out["severity"].astype(str)) == ["injury", "injury", "fatal"]

@@ -164,6 +164,10 @@ def derive_severity(df: pd.DataFrame) -> pd.DataFrame:
     ``severity`` is "fatal" if anyone was killed, else "injury" if anyone was
     injured, else "pdo" (property damage only). "Anyone" uses the persons total
     *or* any road-user-specific column, since they occasionally disagree.
+
+    Also adds ``number_of_other_injured``/``_killed`` (persons total minus the
+    pedestrian + cyclist + motorist columns, floored at 0) and
+    ``other_injured_or_killed``.
     """
     out = df.copy()
     killed = out[[c for c in COUNT_FIELDS if c.endswith("_killed")]].sum(axis=1) > 0
@@ -177,6 +181,12 @@ def derive_severity(df: pd.DataFrame) -> pd.DataFrame:
         out[f"{user}_injured_or_killed"] = (
             (out[f"number_of_{prefix}_injured"] > 0) | (out[f"number_of_{prefix}_killed"] > 0)
         )
+    # People counted in the persons totals but in none of the three road-user
+    # columns. In 2021-2025 these are mostly e-bike / e-scooter / moped crashes.
+    for outcome in ("injured", "killed"):
+        sub = sum(out[f"number_of_{p}_{outcome}"] for p in ("pedestrians", "cyclist", "motorist"))
+        out[f"number_of_other_{outcome}"] = (out[f"number_of_persons_{outcome}"] - sub).clip(lower=0)
+    out["other_injured_or_killed"] = (out["number_of_other_injured"] > 0) | (out["number_of_other_killed"] > 0)
     return out
 
 
@@ -194,10 +204,13 @@ def normalize_vehicle_type(value) -> str | None:
 # Matched on the normalized value with spaces removed ("E-Bike" -> "ebike").
 # The stem covers bike/bicycle and the truncations/misspellings seen in the data
 # (bik, bicyc, bycicle, bicyle, bicylce, ...).
-_BIKE_STEM = r"(?:bike?s?|bikr|bke|bk|bic|bicy|bicyc|bicycl|bicycles?|bicycel|bicyle|bicylce|bicylc|bicyclr|bycicle|bycicl|bycycle|bycyc|bycle|bisycle|biycle|bicicle|bicicleta)"
+_BIKE_STEM = r"(?:bike?s?|bikr|bke|bic|bicy|bicyc|bicycl|bicycles?|bicycel|bicyle|bicylce|bicylc|bicyclr|bycicle|bycicl|bycycle|bycyc|bycle|bisycle|biycle|bicicle|bicicleta)"
 _BIKE_PREFIX = r"(?:e|ele|elec|elect|electric|electr|pedal|pedalassist|push|citi|city|road|mountain|delivery|regular|manual|kids?|motorassisted)?"
-BIKE_PATTERN = re.compile(rf"^{_BIKE_PREFIX}{_BIKE_STEM}$")
+# Trailing qualifiers seen in the data: "E Bike w p" (with pedals), "E-BIKE NO PEDALS", "Bicyclist".
+_BIKE_SUFFIX = r"(?:ist|wp|withpedals?|nopedals?|pedals?)?"
+BIKE_PATTERN = re.compile(rf"^{_BIKE_PREFIX}{_BIKE_STEM}{_BIKE_SUFFIX}$")
 # Things that contain "bike" but are motorcycles or scooters, not bicycles.
+# Pedicabs are deliberately NOT matched (see CLAUDE.md decisions); "BK" is too ambiguous.
 NOT_BIKE_PATTERN = re.compile(r"motor|mini|dirt|pocket|moped|scoot|gas|quad|atv|pit")
 
 

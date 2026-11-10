@@ -87,6 +87,7 @@ def road_user_counts(gdf: pd.DataFrame) -> pd.DataFrame:
         "ped_injured_or_killed",
         "cyclist_injured_or_killed",
         "motorist_injured_or_killed",
+        "other_injured_or_killed",
         "bike_vehicle_involved",
     ]
     rows = [{"flag": f, "crashes": int(gdf[f].sum()), "pct": round(100 * gdf[f].mean(), 2)} for f in flags]
@@ -96,6 +97,19 @@ def road_user_counts(gdf: pd.DataFrame) -> pd.DataFrame:
 def people_totals(gdf: pd.DataFrame) -> pd.DataFrame:
     cols = [c for c in gdf.columns if c.startswith("number_of_")]
     return gdf[cols].sum().rename_axis("column").reset_index(name="total")
+
+
+def time_quality(gdf: pd.DataFrame) -> dict:
+    """Signs of placeholder / rounded crash times."""
+    t = gdf["crash_time"].astype("string").str.strip()
+    hourly = gdf["hour"].value_counts().sort_index()
+    return {
+        "pct_exactly_midnight": round(100 * t.isin(["0:00", "00:00"]).mean(), 2),
+        "pct_on_the_hour": round(100 * t.str.endswith(":00").mean(), 2),
+        "crashes_hour_0": int(hourly.get(0, 0)),
+        "crashes_hour_1": int(hourly.get(1, 0)),
+        "hourly": {int(k): int(v) for k, v in hourly.items()},
+    }
 
 
 def coordinate_stacking(gdf: pd.DataFrame) -> dict:
@@ -137,6 +151,7 @@ def build_report(result: dict, raw_rows: int, manifest: dict | None = None, meta
         "people_totals": people_totals(gdf).to_dict(orient="records"),
         "bike_values_matched": result["bike_values"].to_dict(orient="records"),
         "coordinate_stacking": coordinate_stacking(gdf),
+        "time_quality": time_quality(gdf),
         "missing_borough_pct": round(100 * gdf["borough"].isna().mean(), 2),
     }
 
@@ -156,7 +171,11 @@ def _md(df: pd.DataFrame) -> str:
 
     lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
     for row in df.itertuples(index=False):
-        lines.append("| " + " | ".join(fmt(v.item() if hasattr(v, "item") else v) for v in row) + " |")
+        cells = []
+        for col, v in zip(cols, row):
+            v = v.item() if hasattr(v, "item") else v
+            cells.append(str(v) if col in ("year", "month", "hour") and v is not None else fmt(v))
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
@@ -166,6 +185,7 @@ def report_markdown(rep: dict) -> str:
     monthly = pd.DataFrame(rep["monthly"])
     flagged = rep["flagged_months"]
     stack = rep["coordinate_stacking"]
+    tq = rep["time_quality"]
     parts = [
         "# Phase 1 cleaning report: NYC Motor Vehicle Collisions, Crashes",
         "",
@@ -224,6 +244,10 @@ def report_markdown(rep: dict) -> str:
         "",
         "## Road-user flags (final rows)",
         "",
+        "`other_injured_or_killed`: the persons totals exceed pedestrian + cyclist + motorist (mostly e-bike, e-scooter "
+        "and moped crashes, whose riders aren't counted as cyclists). `bike_vehicle_involved` comes from vehicle types, "
+        "not from injuries.",
+        "",
         _md(pd.DataFrame(rep["road_user_flags"])),
         "",
         "People injured/killed (final rows):",
@@ -243,6 +267,9 @@ def report_markdown(rep: dict) -> str:
         f"- {stack['unique_locations']:,} unique coordinate pairs; {stack['pct_at_locations_with_10plus']}% of crashes sit at a "
         f"coordinate shared by 10 or more crashes (max {stack['max_crashes_single_location']:,} at one point). Geocoding "
         "stacks crashes on intersections, which matters for snapping in Phase 2.",
+        f"- {tq['pct_exactly_midnight']}% of crashes have `crash_time` exactly 00:00 (hour 0: {tq['crashes_hour_0']:,} vs "
+        f"hour 1: {tq['crashes_hour_1']:,}), so 00:00 likely stands in for an unknown time. {tq['pct_on_the_hour']}% are "
+        "exactly on the hour (rounding). Treat hour 0 with care in 'worst hours'.",
         "",
     ]
     return "\n".join(parts)

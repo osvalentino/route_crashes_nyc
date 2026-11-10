@@ -90,15 +90,49 @@ tests/              pytest
   road-user column), else `injury` if any `*_injured` > 0, else `pdo`.
 - **Road-user flags:** `ped_injured_or_killed`, `cyclist_injured_or_killed`,
   `motorist_injured_or_killed` come from the matching injured/killed columns.
+  Also `number_of_other_injured`/`_killed` = persons total − (ped + cyclist +
+  motorist), floored at 0, plus `other_injured_or_killed`. About 10.7k crashes
+  (2.4%) have people counted only in the totals, mostly e-bike, e-scooter and moped
+  crashes, so **`cyclist_*` undercounts e-bike riders**. Phase 2+ cycling metrics
+  should consider `bike_vehicle_involved` and/or `other_*`.
 - **`bike_vehicle_involved`:** true if any of the 5 vehicle-type fields matches a
   bicycle/e-bike pattern (`clean.is_bike_type`). Values are lowercased, punctuation is
   removed, then a bike stem (bike/bicycle and observed misspellings or truncations)
   is matched with optional prefixes (e-, electric, pedal, citi...). Motorized
   look-alikes (motorbike, minibike, dirt bike, pocket bike, moped, scooters) are
   excluded. E-bikes count as bikes. Matched values are listed in the cleaning report.
+  **Pedicabs are not matched** (157 rows; open question for review). "BK" (1 row) is
+  too ambiguous and isn't matched. Vehicle-type text is often cut at 10 characters
+  ("GAS SCOOTE"), which the matcher allows for.
+- **Times:** `crash_time` 00:00 is over-represented (hour 0 has about 2× hour 1), likely a
+  placeholder for unknown times. 17% of times are exactly on the hour. Handle hour 0
+  carefully when reporting "worst hours".
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
 ## Phase log
 
 (Update at the end of each session.)
+
+### Session 1 (2026-11-10): Phases 0 and 1 complete
+- Repo scaffold, `environment.yml`, editable package, `.env.example`, docs.
+- Cloud environment note: NYC Open Data (`data.cityofnewyork.us`) needed adding to
+  the session's network allowlist.
+- Confirmed dataset `h9gi-nx95` and its field names (see Decisions). Downloaded
+  487,929 rows (2021–2025), matching the server count, in 10 × 50k pages (~8 min;
+  cached in `data/raw/`).
+- Cleaning: 0 duplicate IDs; dropped 32,829 missing coords (6.73%), 5,491 zero
+  coords (1.12%), 0 outside bbox → **449,609 final rows** (92.15%).
+  1 null `number_of_persons_injured` was set to 0.
+- Valid-coordinate share by year: 91.3 / 89.6 / 92.1 / 91.7 / 96.9% (2021–2025).
+  It jumps around Nov 2024, and `borough` missingness drops (31% → 8%), which
+  suggests an upstream geocoding change. No month flagged incomplete; 2025-12 looks
+  complete (dataset updated 2026-11-09).
+- Outputs: `data/processed/crashes_2021_2025.parquet` (EPSG:32618, 43 cols),
+  `data/reports/cleaning_report.{md,json}`, `notebooks/01_collect_and_clean.ipynb`.
+- 49 pytest tests pass; notebook runs end to end (~20 s with cache).
+- Open questions: include pedicabs as bikes? How to treat `other_*` (e-scooter/moped)
+  injuries for the cycling mode? Should hour 0 be excluded from "worst hours"?
+- Next (Phase 2): use borough polygons (`collect.fetch_borough_boundaries`, `gthc-hcne`)
+  for a land check (0.28% of points fall outside them, mostly on bridges);
+  ~38% of crashes share a coordinate with ≥10 others (intersection stacking).
