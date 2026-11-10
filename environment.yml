@@ -1,0 +1,22 @@
+name: crashcommute
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pandas
+  - geopandas
+  - pyarrow
+  - shapely
+  - pyproj
+  - requests
+  - osmnx
+  - scikit-learn
+  - panel
+  - matplotlib
+  - jupyterlab
+  - nbconvert
+  - pytest
+  - python-dotenv
+  - pip
+  - pip:
+      - -e .

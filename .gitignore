@@ -1,0 +1,23 @@
+# Secrets
+.env
+
+# Data (large / regenerable). Reports are committed.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+build/
+dist/
+.venv/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
