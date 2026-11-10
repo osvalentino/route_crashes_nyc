@@ -40,6 +40,7 @@ src/crashcommute/   importable package; all reusable logic lives here
   clean.py          dedupe, datetime, coordinate filter, severity/road-user/bike flags, GeoDataFrame
   report.py         cleaning report (Markdown + JSON)
   pipeline.py       `python -m crashcommute.pipeline`: Phase 1 end to end
+  diagnostics.py    read-only pre-Phase-2 checks (stacked coords, missing coords, hour 0)
 notebooks/          thin notebooks that call src functions and show results
 data/raw/           API page cache + metadata (gitignored)
 data/processed/     GeoParquet outputs (gitignored)
@@ -104,9 +105,22 @@ tests/              pytest
   **Pedicabs are not matched** (157 rows; open question for review). "BK" (1 row) is
   too ambiguous and isn't matched. Vehicle-type text is often cut at 10 characters
   ("GAS SCOOTE"), which the matcher allows for.
-- **Times:** `crash_time` 00:00 is over-represented (hour 0 has about 2× hour 1), likely a
-  placeholder for unknown times. 17% of times are exactly on the hour. Handle hour 0
-  carefully when reporting "worst hours".
+- **Times:** exactly 00:00 is a partial placeholder for unknown time (1.77% of crashes vs
+  0.48%/0.33% at exactly 23:00/01:00; ~6.1k excess). **Plan:** keep these crashes for location
+  counts, but exclude exactly-00:00 from hour-of-day / "worst hours" stats (pending team OK).
+  17% of times are exactly on the hour (rounding).
+- **Coordinate coverage is uneven by road type (see `data/reports/diagnostics.md`).**
+  In 2021–2023, 92–97% of bridge/tunnel crashes and ~18–19% of limited-access crashes
+  have no coordinates (5–8% on other streets). This was fixed in 2025. Pooled rates will
+  undercount bridges and expressways. Phase 2 must handle this (name-based recovery
+  and/or 2025-based rates for those classes, or a visible caveat).
+- **Geocoder change in 2025:** the same intersection gets a slightly different exact
+  coordinate before and after 2025. Never group by exact lat/lon across years; snap
+  to segments instead.
+- **Stack types:** no real placeholder geocodes (2 small multi-approach sites flagged).
+  ~1,300 highway/bridge "reference points" hold ~33k crashes (position along the highway
+  is approximate). 29% of crashes are address-only (`off_street_name`), and the biggest
+  address stacks are malls, parking and venue sites. Use a max snap distance.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
@@ -133,6 +147,26 @@ tests/              pytest
 - 49 pytest tests pass; notebook runs end to end (~20 s with cache).
 - Open questions: include pedicabs as bikes? How to treat `other_*` (e-scooter/moped)
   injuries for the cycling mode? Should hour 0 be excluded from "worst hours"?
-- Next (Phase 2): use borough polygons (`collect.fetch_borough_boundaries`, `gthc-hcne`)
+- Next (Phase 2): see Session 2. Use borough polygons (`collect.fetch_borough_boundaries`, `gthc-hcne`)
   for a land check (0.28% of points fall outside them, mostly on bridges);
   ~38% of crashes share a coordinate with ≥10 others (intersection stacking).
+
+### Session 2 (2026-11-10): pre-Phase-2 diagnostics
+- Added `crashcommute.diagnostics`, `notebooks/01b_diagnostics.ipynb` and
+  `data/reports/diagnostics.md`. Cleaned data was not changed. Added
+  `collect.fetch_police_precincts` (`y76i-bdw7`) and a generic `fetch_geojson_layer`.
+  67 tests pass.
+- Stacks: 24% of crashes sit alone, 38% in stacks of 2–9, 32% in 10–49, 6% in 50+.
+  Of the 8,773 locations with 10+ crashes: 6,924 surface intersections, 1,250 highway
+  mainline points, 320 interchanges, 225 address points, 54 bridge/over-water points.
+  Only 2 placeholder suspects (Queens Plaza 2025, a Triborough approach 2021). The 79
+  stacks near centroids are ordinary intersections.
+- Missing coordinates: the drop rate is even by borough (3–4%) and severity (fatal 11.7%
+  vs about 7.8%), but heavily concentrated on bridges and highways in 2021–2024 (see
+  Decisions). 41% of dropped crashes have on + cross street (geocodable later), and 41%
+  have only an on-street name (72% of those are bridge or highway names).
+- Hour 0: excess at exactly 00:00 ≈ 1.4% of crashes each year (1.7% in 2025).
+- Phase 2 to-dos from diagnostics: (1) snap highway reference points by road name,
+  not nearest segment; (2) max snap distance ~25–30 m, and log unsnapped crashes
+  (address/parking-lot stacks); (3) decide how to correct the bridge/highway
+  undercount; (4) exclude exactly-00:00 from hour-of-day stats.

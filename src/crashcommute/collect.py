@@ -295,17 +295,27 @@ def _check_range(n: int, expected_range: tuple[int, int] | None, what: str) -> N
 # Context layers
 # --------------------------------------------------------------------------- #
 BOROUGH_BOUNDARIES_ID = "gthc-hcne"  # NYC Borough Boundaries (clipped to shoreline)
+POLICE_PRECINCTS_ID = "y76i-bdw7"  # NYPD Police Precincts
+
+
+def fetch_geojson_layer(dataset_id: str, filename: str, raw_dir: Path = config.RAW_DIR, force: bool = False):
+    """A NYC Open Data polygon layer (EPSG:4326) as a GeoDataFrame, cached to ``raw_dir/filename``."""
+    import geopandas as gpd
+
+    path = raw_dir / filename
+    if force or not path.exists():
+        url = f"{BASE_URL}/resource/{dataset_id}.geojson"
+        layer = _get_json(url, {"$limit": 50_000}, timeout=120)  # retries 429/5xx with backoff
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(layer))
+    return gpd.read_file(path)
 
 
 def fetch_borough_boundaries(raw_dir: Path = config.RAW_DIR, force: bool = False):
-    """Borough polygons (EPSG:4326) as a GeoDataFrame, cached to ``raw_dir``."""
-    import geopandas as gpd
+    """Borough polygons (shoreline-clipped), cached to ``raw_dir``."""
+    return fetch_geojson_layer(BOROUGH_BOUNDARIES_ID, "borough_boundaries.geojson", raw_dir, force)
 
-    path = raw_dir / "borough_boundaries.geojson"
-    if force or not path.exists():
-        url = f"{BASE_URL}/resource/{BOROUGH_BOUNDARIES_ID}.geojson"
-        resp = requests.get(url, headers=_headers(), timeout=120)
-        resp.raise_for_status()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(resp.content)
-    return gpd.read_file(path)
+
+def fetch_police_precincts(raw_dir: Path = config.RAW_DIR, force: bool = False):
+    """NYPD precinct polygons, cached to ``raw_dir``."""
+    return fetch_geojson_layer(POLICE_PRECINCTS_ID, "police_precincts.geojson", raw_dir, force)
