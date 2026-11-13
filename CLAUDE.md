@@ -199,18 +199,16 @@ tests/              pytest
   is matched with optional prefixes (e-, electric, pedal, citi...). Motorized
   look-alikes (motorbike, minibike, dirt bike, pocket bike, moped, scooters) are
   excluded. E-bikes count as bikes. Matched values are listed in the cleaning report.
-  **Pedicabs are not matched** (157 rows; open question for review). "BK" (1 row) is
+  **Pedicabs count as bikes** (decided in Phase 2a; ~159 rows). "BK" (1 row) is
   too ambiguous and isn't matched. Vehicle-type text is often cut at 10 characters
   ("GAS SCOOTE"), which the matcher allows for.
 - **Times:** exactly 00:00 is a partial placeholder for unknown time (1.77% of crashes vs
-  0.48%/0.33% at exactly 23:00/01:00; ~6.1k excess). **Plan:** keep these crashes for location
-  counts, but exclude exactly-00:00 from hour-of-day / "worst hours" stats (pending team OK).
+  0.48%/0.33% at exactly 23:00/01:00; ~6.1k excess). **Decided (Phase 2a):** see *Time unknown* below.
   17% of times are exactly on the hour (rounding).
 - **Coordinate coverage is uneven by road type (see `data/reports/diagnostics.md`).**
   In 2021–2023, 92–97% of bridge/tunnel crashes and ~18–19% of limited-access crashes
   have no coordinates (5–8% on other streets). This was fixed in 2025. Pooled rates will
-  undercount bridges and expressways. Phase 2 must handle this (name-based recovery
-  and/or 2025-based rates for those classes, or a visible caveat).
+  undercount bridges and expressways. **Decided (Phase 2a):** see *Limited-access roads* below.
 - **Geocoder change in 2025:** the same intersection gets a slightly different exact
   coordinate before and after 2025. Never group by exact lat/lon across years; snap
   to segments instead.
@@ -218,6 +216,23 @@ tests/              pytest
   ~1,300 highway/bridge "reference points" hold ~33k crashes (position along the highway
   is approximate). 29% of crashes are address-only (`off_street_name`), and the biggest
   address stacks are malls, parking and venue sites. Use a max snap distance.
+- **Mode definitions (Phase 2a, `crashcommute.modes`):**
+  - walk = `ped_injured_or_killed`.
+  - bike = `cyclist_injured_or_killed` OR (`other_injured_or_killed` AND a bike, e-bike,
+    e-scooter or pedicab is among the vehicle types, `micromobility_involved`).
+    Secondary metric: `bike_vehicle_any` = `bike_vehicle_involved` (any severity).
+  - drive = all crashes; the injury and fatal subsets are reported separately.
+  - E-scooter matcher (`clean.is_escooter_type`): any "scoo" stem (scooter, standing/kick/
+    push/Lime/Razor), excluding motor/gas/moped/50cc/Revel and mobility/handicap scooters.
+    Unicycles, Segways and hoverboards are not micromobility for this rule.
+- **Time unknown (Phase 2a):** crashes at exactly 00:00 get `time_unknown = True`. They are
+  excluded from hour-of-day statistics only and kept in every location count.
+- **Limited-access roads (Phase 2a):** expressways, limited-access parkways, and the major
+  named bridges and tunnels. Pre-2025 coordinates are mostly missing on these, so pooled
+  point counts badly undercount them. They get corridor-level crash rates by road name in
+  Phase 2b; in Phase 2a their crashes are set aside, not snapped to the street network.
+- **Never group crashes by exact coordinates across years** (the geocoder changed in 2025).
+  Always group by the network element a crash is assigned to.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
