@@ -15,7 +15,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from . import clean, config
+from . import clean, config, snap
 
 # --------------------------------------------------------------------------- #
 # Street names
@@ -52,34 +52,23 @@ def normalize_street(name) -> str | None:
     return " ".join(out)
 
 
-BRIDGE_TUNNEL = re.compile(r"\b(BRIDGE|TUNNEL|VERRAZ+ANO|BATTERY UNDERPASS)\b")
-# Limited-access roads in NYC by name. "PARKWAY" alone is NOT enough: Eastern,
-# Ocean and Pelham Parkways are surface boulevards.
-LIMITED_ACCESS = re.compile(
-    r"EXPRESSWAY|\bHIGHWAY\b|THRUWAY|TURNPIKE|\bFDR\b|F D R|HARLEM RIVER DRIVE|HENRY HUDSON"
-    r"|BELT PARKWAY|SHORE PARKWAY|CROSS ISLAND|GRAND CENTRAL|JACKIE ROBINSON|INTERBORO"
-    r"|HUTCHINSON RIVER|BRONX RIVER PARKWAY|MOSHOLU PARKWAY|CLEARVIEW|LAURELTON PARKWAY"
-    r"|KOREAN WAR|\bBQE\b|\bLIE\b|\bI ?\d{2,3}\b|MAJOR DEEGAN|CROSS BRONX|SHERIDAN"
-    r"|GOWANUS|RICHMOND PARKWAY|VAN WYCK|NASSAU EXPRESSWAY|WEST SHORE"
-)
-PARKWAY = re.compile(r"\bPARKWAY\b")
-
 ROAD_CLASSES = ["bridge_tunnel", "limited_access", "parkway_surface", "other", "missing"]
 
 
 def classify_road_name(name) -> str:
-    """Name-based road class: bridge_tunnel > limited_access > parkway_surface > other.
+    """Road class of a street name, using the shared Phase 2a limited-access classifier.
 
-    Ramps of a highway count as that highway. Returns "missing" for empty names.
+    bridge_tunnel / limited_access come from :func:`crashcommute.snap.classify_limited_access`
+    (explicit NYC list, no bare keyword matching). Other names containing "PARKWAY" are
+    ``parkway_surface`` (Eastern, Ocean, Pelham Pkwy ...). Empty names are "missing".
     """
-    norm = normalize_street(name)
+    norm = snap.normalize_name(name)
     if norm is None:
         return "missing"
-    if BRIDGE_TUNNEL.search(norm):
-        return "bridge_tunnel"
-    if LIMITED_ACCESS.search(norm):
-        return "limited_access"
-    if PARKWAY.search(norm):
+    hit = snap.classify_limited_access(norm, normalized=True)
+    if hit is not None:
+        return "bridge_tunnel" if hit[1] in ("bridge", "tunnel") else "limited_access"
+    if re.search(r"\bPKWY\b", norm):
         return "parkway_surface"
     return "other"
 
