@@ -28,6 +28,13 @@ cp .env.example .env   # optional: add SOCRATA_APP_TOKEN, later ORS_API_KEY
 `environment.yml` installs this repo as an editable package (`pip install -e .`),
 so `import crashcommute` works from notebooks and scripts.
 
+Register the environment's Jupyter kernel once, then choose **Python
+(crashcommute)** for the Phase 2a notebook:
+
+```bash
+python -m ipykernel install --user --name crashcommute --display-name "Python (crashcommute)"
+```
+
 ## Phase 1: crash data
 
 Download, clean, and write `data/processed/crashes_2021_2025.parquet` plus
@@ -51,6 +58,7 @@ After Phase 1:
 
 ```bash
 python -m crashcommute.phase2a
+python -m crashcommute.phase2a_qa
 ```
 
 The first run downloads the NYC OSM drive network; later runs reuse its local
@@ -61,11 +69,18 @@ identifiable project User-Agent. The graph metadata records the selected node.
 
 Outputs include segments, intersections, assigned crashes, mode/count layers,
 hourly counts, and the two limited-access crash inputs for Phase 2b. A snapping
-report, name-classification review CSVs and a checksummed manifest are written
-to `data/reports/` only after export validation succeeds. See
+report and checksummed manifest are written to `data/reports/` after export
+validation succeeds; detailed name-review CSVs go into its ignored `audit/` folder. See
 [the handoff contract](docs/interfaces.md) for filenames, keys, units and caveats.
 Full-city downloads require a working public Overpass service or a shared cached
 graph; unit/integration tests use synthetic data and do not require network access.
+The QA command reopens the exported files, verifies checksums and conservation,
+compares five snapping radii, and renders eight map windows. It makes no API
+requests. See [the Phase 2a notebook](notebooks/02_network_and_snapping.ipynb)
+and [the main Phase 2a report](data/reports/snapping_report.md) for the results.
+Git keeps this report, the data manifest, notebook and two QA figures. Detailed
+CSV review tables and run/package JSON live in `data/reports/audit/` (gitignored)
+and can be regenerated or shared with the data package.
 
 To prepare only the crash inputs and name-review tables while OSM is unavailable:
 
@@ -73,8 +88,8 @@ To prepare only the crash inputs and name-review tables while OSM is unavailable
 python -m crashcommute.phase2a --prepare-inputs
 ```
 
-This writes `phase2a_preflight.json` and the two limited-access inputs. It does
-**not** create or certify the network, snapped layers, or final manifest.
+This writes the two limited-access inputs and ignored name-review tables. It
+does **not** create or certify the network, snapped layers, or final manifest.
 
 ## Layout
 

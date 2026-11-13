@@ -154,6 +154,10 @@ LIMITED_ACCESS_ROADS: list[tuple[str, str, str]] = [
     ("HOLLAND TUNNEL", "tunnel", r"\bHOLLAND TUNNEL\b"),
     ("LINCOLN TUNNEL", "tunnel", r"\bLINCOLN TUNNEL\b"),
     # --- expressways ---
+    ("JFK EXPY", "expressway", r"\bJFK EXPY\b|\bJOHN F KENNEDY EXPY\b"),
+    ("DR MARTIN LUTHER KING JR EXPY", "expressway", r"\bMARTIN LUTHER KING JR (EXPY|HWY)\b"),
+    ("TRANS MANHATTAN EXPY", "expressway", r"\bTRANS MANHATTAN EXPY\b"),
+    ("HUTCHINSON RIVER EXPY", "expressway", r"\bHUTCHINSON RIVER EXPY\b"),
     ("GOWANUS EXPY", "expressway", r"\bGOWANUS\b(?! CANAL)"),
     ("BROOKLYN QUEENS EXPY", "expressway", r"\bBQE\b|\bBROOKLYN QUEENS EXPY\b|\bBROOKLYN QUEENS\b$"),
     ("LONG ISLAND EXPY", "expressway", r"\bLIE\b|\bL I E\b|\bLONG ISLAND EXPY\b|\bQUEENS MIDTOWN EXPY\b"),
@@ -189,9 +193,16 @@ _LA_COMPILED = [(name, kind, re.compile(rx)) for name, kind, rx in LIMITED_ACCES
 
 # Surface overrides: service roads and the named service roads of limited-access roads.
 _SURFACE_OVERRIDE = re.compile(
-    r"\bSERVICE\b|\bSVC\b|\bSERVICEROAD\b|\bS R\b|\bSR\b|\bHUTCHINSON RIVER PKWY (E|W)\b"
+    r"\bSERVICE\b|\bSVC\b|\bSERVICEROAD\b|\bS R\b|\bSR\b|\bSV RD\b"
+    r"|\b(?:HUTCHINSON RIVER|HENRY HUDSON) PKWY (E|W)\b"
     r"|\bBRIDGE (ST|PLZ|PARK|BLVD)\b|\bBRIDGE PL\b"
 )
+
+
+def is_surface_override(value) -> bool:
+    """Explicit service-road/approach names that must not inherit a highway alias."""
+    norm = normalize_name(value)
+    return bool(norm and _SURFACE_OVERRIDE.search(norm))
 
 
 def classify_limited_access(value, normalized: bool = False) -> tuple[str, str] | None:

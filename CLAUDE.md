@@ -108,7 +108,7 @@ flowchart LR
 
 - **0 · Repo setup** — Osvaldo — *Done.*
 - **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
-- **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo — *Next.*
+- **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Local technical acceptance passed Nov 13; ready for handoff and PR review.*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *After 2a.*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Can start now.*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
@@ -308,3 +308,21 @@ tests/              pytest
 - Full unit/offline integration suite: 190 tests passed. Tests include actual OSMnx consolidation/layer construction on a synthetic graph and Parquet export/readback, not a citywide run.
 - Generated 47,772 coordinate-bearing and 13,954 coordinate-rejected limited-access inputs (54 corridors) plus name review tables. The old parser reduced 26,240 address values to bare street types; the fix reduces zero. Phase 1 GeoParquet was not overwritten.
 - Citywide acceptance remains incomplete: default Overpass returned 406/502; the alternate endpoint timed out after status polling. No graph cache is available locally or supplied by the team. No full-city layers/report, visual spot-checks, or empirical radius acceptance are claimed. Remaining checks and name ambiguities are documented in `data/reports/phase2a_readiness.md`; changes to shared decisions/interfaces await both owners' PR review.
+
+### Phase 2a network download — 2026-11-13 — Youni
+- Resolved the road-network download blocker using the North America Overpass instance `https://ovp.dresel.systems/api-na`, with the unchanged water-inclusive NYC polygon and `network_type=drive` query.
+- Saved `data/raw/osm_drive_nyc.graphml` and companion metadata. Reopened the GraphML and verified 55,508 nodes, 139,634 directed edges, and EPSG:4326. The metadata includes endpoint, OSM base timestamp, file size and SHA-256; the original response is cached in `data/raw/osmnx_http_cache/`.
+- Full-city consolidation/snapping, empirical radius review, and visual acceptance are still pending; this download alone does not certify the entire Phase 2a handoff. Reuse this graph for subsequent runs rather than forcing a new download.
+
+### Phase 2a technical acceptance and local handoff — 2026-11-13 — Youni
+- Completed the citywide pipeline from the cached graph: 47,223 consolidated nodes, 83,133 undirected segments, and all 449,609 retained collisions conserved (219,222 node; 180,276 segment; 47,770 limited-access; 2,341 unsnapped). The coordinate-rejected limited-access input contains 13,950 rows; both inputs together contain 60 nonempty corridor labels.
+- Corrected Henry Hudson Parkway E/W service-road classification and bridge-alt-name overrides on surface roads. Added explicit JFK/John F Kennedy, Dr Martin Luther King Jr Expressway/Highway, Trans-Manhattan and Hutchinson River Expressway aliases; retained ambiguous/bare names conservatively. Fixed trunk-name review after Parquet list columns return NumPy arrays.
+- Independent read-back passed 57 invariants and all 11 artifact checksums, with 14 source fingerprints verified. Unit/offline integration suite: 205 passed. The new thin notebook `02_network_and_snapping.ipynb` executed end to end using the registered `crashcommute` kernel.
+- Retained 25 m after full-data 15/20/25/30/40 m reassignment sensitivity; 25 m assigns 97.633% of intersection-type crashes to nodes. Moving to 30 m adds only 0.69 percentage points, changes 250 existing node IDs and recovers no additional unmatched records.
+- Inspected eight paired consolidation/snapping windows across all five boroughs, including dense junctions, motorway/service roads, bridge approaches and off-street facilities. Unmatched Food Center Drive/ferry-site records remain explicitly audited, not forced onto distant streets. Name/mapping exceptions and current-vs-historical OSM limits are documented in `data/reports/phase2a_readiness.md`.
+- Local handoff package: `data/processed/phase2a_handoff_2026-11-13.tar.gz`; checksum and file inventory in `data/reports/phase2a_package.json`. Large files remain gitignored. No team-drive upload, PR merge or push performed in this session; final owner review remains a collaboration step.
+
+### Phase 2a repository cleanup — 2026-11-13 — Youni
+- Consolidated acceptance/sensitivity/visual-review conclusions into `data/reports/snapping_report.md`. Removed the separate readiness report and obsolete preflight JSON. Retained the public data manifest, thin notebook and two QA figures.
+- Moved detailed CSV inventories, QA JSON and package metadata into gitignored `data/reports/audit/`; historical paths in prior log entries refer to their previous locations. Updated the pipeline, QA writer, notebook and interface/README references so regeneration follows this layout.
+- Existing data outputs are unchanged; all 11 data checksums and the reviewed QA figure bytes verified. Updated source fingerprints and rebuilt the local handoff package with the new layout; package metadata now lives in `data/reports/audit/phase2a_package.json`. No commit, push or external sharing performed.

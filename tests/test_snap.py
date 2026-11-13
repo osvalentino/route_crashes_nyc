@@ -105,6 +105,11 @@ def test_numbered_address_prefers_named_segment(tiny_network):
         ("BROOKLYN BATTERY TUNNEL", "HUGH L CAREY TUNNEL"),
         ("WILLIS AVE BRIDGE", "WILLIS AVE BRIDGE"),
         ("THIRD AVENUE BRIDGE", "3 AVE BRIDGE"),
+        ("JFK Expressway", "JFK EXPY"),
+        ("John F Kennedy Expressway", "JFK EXPY"),
+        ("Dr. Martin Luther King Jr. Expressway", "DR MARTIN LUTHER KING JR EXPY"),
+        ("Trans-Manhattan Expressway Upper Level", "TRANS MANHATTAN EXPY"),
+        ("Hutchinson River Expressway", "HUTCHINSON RIVER EXPY"),
     ],
 )
 def test_limited_access_names(name, corridor):
@@ -119,6 +124,8 @@ def test_limited_access_names(name, corridor):
         "HORACE HARDING EXPRESSWAY", "BRUCKNER BOULEVARD", "VAN WYCK EXPRESSWAY SERVICE ROAD",
         "Long Island Expressway Service Road", "MAJOR DEEGAN SERVICE ROAD", "HUTCHINSON RIVER PARKWAY EAST",
         "QUEENS BOULEVARD", "WASHINGTON STREET", "BROOKLYN AVENUE", "UNION TPKE", None, "",
+        "HENRY HUDSON PARKWAY EAST", "HENRY HUDSON PKWY W", "VAN WYCK EXPY N SV RD",
+        "MARTIN LUTHER KING JR", "DR MARTIN LUTHER KING JR BOULEVARD", "WILLOWBROOK ROAD",
     ],
 )
 def test_surface_names_are_not_limited_access(name):
@@ -174,6 +181,18 @@ def test_network_attribute_helpers():
     assert network.primary_highway([]) is None
 
 
+def test_trunk_review_accepts_parquet_list_arrays(tmp_path):
+    layer = gpd.GeoDataFrame({
+        'name_list': [[], ['Linden Boulevard']], 'highway': ['trunk', 'trunk'],
+        'is_limited_access': [False, False], 'la_corridor': [None, None], 'length_m': [10.0, 20.0],
+    }, geometry=[LineString([(0, 0), (10, 0)]), LineString([(10, 0), (30, 0)])], crs=CRS)
+    path = tmp_path / 'segments.parquet'
+    layer.to_parquet(path)
+    review = network.trunk_name_review(gpd.read_parquet(path))
+    assert set(review.name) == {'(no name)', 'Linden Boulevard'}
+    assert review.segments.sum() == 2
+
+
 @pytest.mark.parametrize(
     "highway,names,expected",
     [
@@ -186,6 +205,8 @@ def test_network_attribute_helpers():
         ("primary", ["Brooklyn Bridge"], True),
         ("primary", ["Ocean Parkway"], False),
         ("secondary", ["Bridge Street"], False),
+        ("trunk", ["Brooklyn Bridge Boulevard", "Brooklyn Bridge"], False),
+        ("secondary", ["Henry Hudson Parkway East", "Henry Hudson Parkway"], False),
     ],
 )
 def test_edge_limited_access(highway, names, expected):
@@ -271,6 +292,19 @@ def test_name_preference_among_nodes(tiny_network):
     crashes = _crashes([(9, 0, "MAIN STREET", "SIDE AVENUE", None)])
     out = snap.assign_crashes(crashes, nodes2, segs, radius=25)
     assert out.loc[0, "element_id"] == 2  # farther but matches 2 names
+
+
+def test_radius_sensitivity_detects_node_to_segment_change(tiny_network):
+    from crashcommute.phase2a_qa import radius_sensitivity
+    segs, nodes = tiny_network
+    crashes = _crashes([(20, 0, 'MAIN STREET', 'SIDE AVENUE', None)])
+    crashes['year'] = 2024
+    baseline = snap.assign_crashes(crashes, nodes, segs, radius=25)
+    table = radius_sensitivity(crashes, nodes, segs, baseline, radii=(15, 25))
+    table = table.loc[table.year_group.eq('all')].set_index('radius_m')
+    assert table.loc[15, 'node'] == 0 and table.loc[15, 'segment'] == 1
+    assert table.loc[15, 'changed_from_25m'] == 1
+    assert table.loc[25, 'node'] == 1 and table.loc[25, 'changed_from_25m'] == 0
 
 
 # --------------------------------------------------------------------------- #

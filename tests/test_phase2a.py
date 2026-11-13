@@ -62,7 +62,8 @@ def test_prepare_inputs_needs_no_network(phase2_inputs, tmp_path, monkeypatch):
     monkeypatch.setattr(network, 'build_network', unavailable)
     res = phase2a.prepare_inputs(write=True)
     assert len(res['la']) == len(res['nc']) == 1
-    assert (tmp_path / 'reports/phase2a_preflight.json').exists()
+    assert (tmp_path / 'reports/audit/limited_access_names.csv').exists()
+    assert not (tmp_path / 'reports/phase2a_preflight.json').exists()
     assert not (tmp_path / 'reports/phase2a_manifest.json').exists()
 
 
@@ -81,7 +82,7 @@ def test_phase2a_writes_readable_validated_artifacts(phase2_inputs, tmp_path):
     assert set(exported.collision_id) == set(phase2_inputs.collision_id)
     assert len(pd.read_parquet(snap.LA_NOCOORDS_PATH)) == 1
     assert (tmp_path / 'reports/phase2a_manifest.json').exists()
-    assert (tmp_path / 'reports/limited_access_names.csv').exists()
+    assert (tmp_path / 'reports/audit/limited_access_names.csv').exists()
     # An out-of-network ID must fail validation rather than silently export.
     bad = res['snapped'].copy()
     bad.loc[bad.element_type.eq('node'), 'element_id'] = 999999

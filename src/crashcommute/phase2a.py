@@ -120,7 +120,7 @@ def unsnapped_rates(snapped: pd.DataFrame) -> pd.DataFrame:
 
 
 def top_elements(layer: gpd.GeoDataFrame, id_col: str, name_col: str, mode: str, n: int = 20) -> pd.DataFrame:
-    cols = [id_col, name_col, mode, "drive_all", "persons_injured", "persons_killed"]
+    cols = list(dict.fromkeys([id_col, name_col, mode, "drive_all", "persons_injured", "persons_killed"]))
     t = layer[layer[mode].fillna(0) > 0].sort_values(mode, ascending=False).head(n)[cols].copy()
     if name_col == "street_names":
         t[name_col] = t[name_col].map(lambda xs: " & ".join(xs) if len(xs) else "(unnamed)")
@@ -166,6 +166,9 @@ def validate_outputs(crashes, snapped, segments, intersections, seg_layer, node_
               snapped.loc[snapped.outcome.eq(outcome), "distance_m"].between(0, limit + 1e-7).all())
     for typ, ids in [("node", intersections.node_id), ("segment", segments.segment_id)]:
         check(f"{typ}: assigned IDs exist", snapped.loc[snapped.element_type.eq(typ), "element_id"].isin(ids).all())
+    for label, layer, ids, key in [("segments", seg_layer, segments.segment_id, "segment_id"),
+                                   ("intersections", node_layer, intersections.node_id, "node_id")]:
+        check(f"{label}: aggregate keys match base layer", layer[key].is_unique and set(layer[key]) == set(ids))
     limited_ids = segments.loc[segments.is_limited_access, "segment_id"]
     check("no surface assignments to limited-access segments",
           not snapped.loc[snapped.element_type.eq("segment"), "element_id"].isin(limited_ids).any())
@@ -181,11 +184,29 @@ def validate_outputs(crashes, snapped, segments, intersections, seg_layer, node_
     for column in modes.PERSON_COLS:
         check(f"{column}: people total conserved",
               seg_layer[column].sum() + node_layer[column].sum() == snapped.loc[assigned, column].sum())
+    for typ, layer, key in [("node", node_layer, "node_id"), ("segment", seg_layer, "segment_id")]:
+        df = snapped.loc[snapped.element_type.eq(typ)].copy()
+        df["drive_fatal"] = df.fatal
+        columns = aggregate.COUNT_MODES + modes.PERSON_COLS
+        expected = df.groupby("element_id")[columns].sum()
+        actual = layer.set_index(key)[columns].fillna(0)
+        check(f"{typ}: counts agree for every element",
+              actual.eq(expected.reindex(actual.index, fill_value=0)).all().all())
     known = assigned & ~snapped.time_unknown & snapped.hour.notna()
     check("hourly values in range", hourly.hour.between(0, 23).all())
+    check("hourly keys unique", not hourly.duplicated(["element_type", "element_id", "mode", "hour"]).any())
+    check("hourly modes and types valid", hourly["mode"].isin(aggregate.HOURLY_MODES).all()
+          and hourly.element_type.isin(["intersection", "segment"]).all() and (hourly["count"] > 0).all())
+    check("hourly IDs exist", hourly.loc[hourly.element_type.eq("intersection"), "element_id"].isin(intersections.node_id).all()
+          and hourly.loc[hourly.element_type.eq("segment"), "element_id"].isin(segments.segment_id).all())
     for mode in aggregate.HOURLY_MODES:
         check(f"{mode}: hourly total excludes unknown times",
               hourly.loc[hourly["mode"].eq(mode), "count"].sum() == snapped.loc[known, mode].sum())
+        expected = snapped.loc[known & snapped[mode]].groupby(["element_type", "element_id", "hour"]).size()
+        actual = hourly.loc[hourly["mode"].eq(mode)].copy()
+        actual["element_type"] = actual.element_type.replace({"intersection": "node"})
+        actual = actual.set_index(["element_type", "element_id", "hour"])["count"]
+        check(f"{mode}: hourly cells agree", expected.to_dict() == actual.to_dict())
     return checks
 
 
@@ -193,9 +214,11 @@ def write_handoff(res: dict) -> None:
     """Export classification review tables and checksummed artifact inventory."""
     folder = config.REPORTS_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    res["la_review"].to_csv(folder / "limited_access_names.csv", index=False)
-    res["surface_review"].to_csv(folder / "surface_names_review.csv", index=False)
-    res["trunk_review"].to_csv(folder / "trunk_names_review.csv", index=False)
+    audit = folder / "audit"
+    audit.mkdir(parents=True, exist_ok=True)
+    res["la_review"].to_csv(audit / "limited_access_names.csv", index=False)
+    res["surface_review"].to_csv(audit / "surface_names_review.csv", index=False)
+    res["trunk_review"].to_csv(audit / "trunk_names_review.csv", index=False)
     paths = [network.SEGMENTS_PATH, network.INTERSECTIONS_PATH, snap.SNAPPED_PATH,
              aggregate.SEGMENTS_CRASHES_PATH, aggregate.INTERSECTIONS_CRASHES_PATH,
              aggregate.HOURLY_PATH, snap.LA_PATH, snap.LA_NOCOORDS_PATH,
@@ -259,7 +282,7 @@ def report_markdown(res: dict) -> str:
         _md(res["la_corridors"].head(25)),
         "",
         "Full name-classification review tables: `limited_access_names.csv`, "
-        "`surface_names_review.csv`, and `trunk_names_review.csv` in `data/reports/`. "
+        "`surface_names_review.csv`, and `trunk_names_review.csv` in `data/reports/audit/` (gitignored). "
         "These are classification inventories, not evidence of joint owner approval. "
         "Confirm corridor aliases and unmatched names before Phase 2b rates are finalized.",
         "",
@@ -332,21 +355,12 @@ def prepare_inputs(write: bool = False) -> dict:
         raise ValueError("Limited-access inputs must have unique, disjoint collision IDs")
     if write:
         snap.LA_PATH.parent.mkdir(parents=True, exist_ok=True)
-        config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        audit = config.REPORTS_DIR / "audit"
+        audit.mkdir(parents=True, exist_ok=True)
         la.to_parquet(snap.LA_PATH, index=False)
         nc.to_parquet(snap.LA_NOCOORDS_PATH, index=False)
-        la_review.to_csv(config.REPORTS_DIR / "limited_access_names.csv", index=False)
-        surface_review.to_csv(config.REPORTS_DIR / "surface_names_review.csv", index=False)
-        summary = {
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "status": "inputs_only: full Phase 2a network, snapping and visual acceptance still required",
-            "raw_rows": len(raw), "kept_rows": len(crashes),
-            "limited_access_with_coords": len(la), "limited_access_without_coords": len(nc),
-            "limited_access_corridors": int(la.la_corridor.nunique()),
-            "address_values_reduced_to_street_type": int(crashes.off_street_norm.isin(snap._STREET_TYPES).sum()),
-            "set_aside_unique_and_disjoint": True,
-        }
-        (config.REPORTS_DIR / "phase2a_preflight.json").write_text(json.dumps(summary, indent=2))
+        la_review.to_csv(audit / "limited_access_names.csv", index=False)
+        surface_review.to_csv(audit / "surface_names_review.csv", index=False)
     return {"crashes": crashes, "raw": raw, "la": la, "nc": nc,
             "la_review": la_review, "surface_review": surface_review}
 

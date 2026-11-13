@@ -7,6 +7,9 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
+# Regenerable Phase 2a audit tables and run/package metadata
+data/reports/audit/
+
 # Python
 __pycache__/
 *.py[cod]

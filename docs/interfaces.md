@@ -14,11 +14,11 @@ python -m crashcommute.phase2a
 The first run downloads the NYC drive network. Later runs reuse
 `data/raw/osm_drive_nyc.graphml`. Use `--force-download` only when intentionally
 replacing the graph. If a public Overpass node is unavailable, set `OVERPASS_URL`
-to an alternative instance's API base URL (ending in `/api`) before running.
+to an alternative instance's API base URL (for example `/api` or `/api-na`) before running.
 The selected endpoint and download time are recorded in the graph metadata.
 `python -m crashcommute.phase2a --prepare-inputs` exports the two crash-only
-inputs and review tables without OSM. Its preflight summary is not a full-run
-manifest and does not certify the network or snapping outputs.
+inputs and review tables without OSM. This does not create a full-run manifest
+or certify the network or snapping outputs.
 
 Share the graph, its metadata, and the entire processed output set together.
 `segment_id` and `node_id` only identify elements within that graph/build: never
@@ -77,7 +77,7 @@ used by pedestrians/cyclists as well as motorways: "limited access" here denotes
 the analysis set-aside, not a claim that walking/cycling is forbidden.
 
 Review `limited_access_names.csv`, `surface_names_review.csv`, and
-`trunk_names_review.csv` under `data/reports/` before finalizing corridor mappings.
+`trunk_names_review.csv` under `data/reports/audit/` before finalizing corridor mappings.
 An OSM motorway can have `is_limited_access=True` but a null `la_corridor` when no
 alias matches; do not silently discard it. Summing both carriageways produces
 road-edge kilometres, not necessarily corridor centreline kilometres. Phase 2b
@@ -88,6 +88,24 @@ intersections file for names; account for the 2025 coordinate change and highway
 reference-point stacks. Do not treat unsnapped crashes as nonexistent.
 
 ## Acceptance evidence
+
+After the main pipeline, run `python -m crashcommute.phase2a_qa`. This reads the
+saved files without API requests, verifies checksums and conservation again,
+exports actual reassignment sensitivity for 15/20/25/30/40 metres, and generates
+eight paired consolidation/snapping map windows. The thin notebook
+`notebooks/02_network_and_snapping.ipynb` reads the saved evidence.
+
+The detailed CSV and QA JSON outputs below are regenerated under the gitignored
+`data/reports/audit/` folder and shared with the data package. The primary tracked
+report is `data/reports/snapping_report.md`; there is no separate readiness report.
+
+`network_corridor_inventory.csv` explicitly includes the null-corridor group;
+`unmapped_limited_access_segments.csv` lists its individual IDs and lengths.
+Unmapped ramp/mainline lengths must not silently enter a named-corridor rate.
+Phase 2a supplies these exceptions for Phase 2b to choose a denominator policy;
+it does not claim every ramp or mixed surface/freeway name has been resolved.
+`crashes_unsnapped_audit.csv` is exported in the gitignored processed folder for
+review; these incidents remain in `crashes_snapped.parquet` as `unsnapped`.
 
 `snapping_report.md` reports node distances by year group, radius coverage,
 outcomes, unmatched shares, and export validation. `phase2a_manifest.json` is

@@ -183,6 +183,10 @@ def classify_edge_limited_access(highway: str | None, names: list[str]) -> tuple
       parkway (shared classifier); ordinary "Parkway" streets and service roads are not.
     - any class: named major bridges and tunnels from the shared list.
     """
+    # A surface approach can have a bridge/highway alt_name. Do not let that
+    # alias override the explicit surface name (e.g. Brooklyn Bridge Boulevard).
+    if highway not in ("motorway", "motorway_link") and any(snap.is_surface_override(n) for n in names):
+        return False, None
     hits = [snap.classify_limited_access(n) for n in names]
     hits = [h for h in hits if h is not None]
     corridor = hits[0][0] if hits else None
@@ -267,7 +271,7 @@ def trunk_name_review(segments: gpd.GeoDataFrame) -> pd.DataFrame:
     t = segments[segments["highway"].isin(["trunk", "trunk_link"])]
     rows = []
     for names, la, corr, length in zip(t["name_list"], t["is_limited_access"], t["la_corridor"], t["length_m"]):
-        for n in names or ["(no name)"]:
+        for n in as_list(names) or ["(no name)"]:
             rows.append({"name": n, "is_limited_access": la, "corridor": corr, "length_m": length})
     df = pd.DataFrame(rows)
     if df.empty:

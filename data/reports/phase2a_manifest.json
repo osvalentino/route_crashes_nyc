@@ -1,0 +1,151 @@
+{
+  "generated_at": "2026-11-13T17:24:33.590158+00:00",
+  "radius_m": 25,
+  "network": {
+    "downloaded_at": "2026-11-13T16:50:59+00:00",
+    "osmnx_version": "2.1.1",
+    "overpass_url": "https://ovp.dresel.systems/api-na",
+    "network_type": "drive",
+    "polygon": "union of NYC borough boundaries, water areas included (wh2p-dxnf)",
+    "simplify": true,
+    "retain_all": false,
+    "truncate_by_edge": true,
+    "nodes": 55508,
+    "edges": 139634,
+    "graph_sha256": "065a2b0728c2dc6abfd543027a7445bd02902d249c313369c319251a41a57ae7",
+    "graph_bytes": 75683944,
+    "osm_base_timestamp": "2026-11-12T21:23:05Z"
+  },
+  "validation": {
+    "one row per input collision": true,
+    "segments: unique non-null IDs": true,
+    "segments: valid projected geometry": true,
+    "intersections: unique non-null IDs": true,
+    "intersections: valid projected geometry": true,
+    "positive segment lengths": true,
+    "segment endpoints exist": true,
+    "assigned IDs and distances present": true,
+    "unassigned collisions have no element ID": true,
+    "node: distances within tolerance": true,
+    "segment_name_match: distances within tolerance": true,
+    "segment_nearest: distances within tolerance": true,
+    "node: assigned IDs exist": true,
+    "segment: assigned IDs exist": true,
+    "segments: aggregate keys match base layer": true,
+    "intersections: aggregate keys match base layer": true,
+    "no surface assignments to limited-access segments": true,
+    "limited-access inputs unique and disjoint": true,
+    "limited-access set-aside conserved": true,
+    "limited-access counts are unknown, not zero": true,
+    "walk: aggregate total conserved": true,
+    "walk_injury: aggregate total conserved": true,
+    "walk_fatal: aggregate total conserved": true,
+    "bike: aggregate total conserved": true,
+    "bike_injury: aggregate total conserved": true,
+    "bike_fatal: aggregate total conserved": true,
+    "bike_vehicle_any: aggregate total conserved": true,
+    "drive_all: aggregate total conserved": true,
+    "drive_injury: aggregate total conserved": true,
+    "drive_fatal: aggregate total conserved": true,
+    "fatal: aggregate total conserved": true,
+    "ped_injured: people total conserved": true,
+    "ped_killed: people total conserved": true,
+    "cyc_injured: people total conserved": true,
+    "cyc_killed: people total conserved": true,
+    "mot_injured: people total conserved": true,
+    "mot_killed: people total conserved": true,
+    "persons_injured: people total conserved": true,
+    "persons_killed: people total conserved": true,
+    "node: counts agree for every element": true,
+    "segment: counts agree for every element": true,
+    "hourly values in range": true,
+    "hourly keys unique": true,
+    "hourly modes and types valid": true,
+    "hourly IDs exist": true,
+    "walk: hourly total excludes unknown times": true,
+    "walk: hourly cells agree": true,
+    "bike: hourly total excludes unknown times": true,
+    "bike: hourly cells agree": true,
+    "bike_vehicle_any: hourly total excludes unknown times": true,
+    "bike_vehicle_any: hourly cells agree": true,
+    "drive_all: hourly total excludes unknown times": true,
+    "drive_all: hourly cells agree": true,
+    "drive_injury: hourly total excludes unknown times": true,
+    "drive_injury: hourly cells agree": true,
+    "fatal: hourly total excludes unknown times": true,
+    "fatal: hourly cells agree": true
+  },
+  "files": [
+    {
+      "path": "data/processed/segments.parquet",
+      "bytes": 8811702,
+      "sha256": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01"
+    },
+    {
+      "path": "data/processed/intersections.parquet",
+      "bytes": 2314243,
+      "sha256": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0"
+    },
+    {
+      "path": "data/processed/crashes_snapped.parquet",
+      "bytes": 42626376,
+      "sha256": "6e4de8e47e05ecedb4dd10fdd1febbc000fd07bcb15e301f67f79e69509977f5"
+    },
+    {
+      "path": "data/processed/segments_crashes.parquet",
+      "bytes": 9394403,
+      "sha256": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b"
+    },
+    {
+      "path": "data/processed/intersections_crashes.parquet",
+      "bytes": 2783582,
+      "sha256": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2"
+    },
+    {
+      "path": "data/processed/hourly_crashes.parquet",
+      "bytes": 1452171,
+      "sha256": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+    },
+    {
+      "path": "data/processed/crashes_limited_access.parquet",
+      "bytes": 2530965,
+      "sha256": "be5da94ec5f14deffa80a0f95ecbad1b08b80117326c89e62af8516140a6cefb"
+    },
+    {
+      "path": "data/processed/crashes_limited_access_nocoords.parquet",
+      "bytes": 679175,
+      "sha256": "c053c2c911e5daf7daac385b374f0041c639d6415f493eb5812cdd02083ff5de"
+    },
+    {
+      "path": "data/raw/osm_drive_nyc.graphml",
+      "bytes": 75683944,
+      "sha256": "065a2b0728c2dc6abfd543027a7445bd02902d249c313369c319251a41a57ae7"
+    },
+    {
+      "path": "data/raw/osm_drive_nyc.meta.json",
+      "bytes": 511,
+      "sha256": "6223b1d4e8b4db48ff2ad0465bbc819ed3d5c16d2e447f2023a03b7454a14fcc"
+    },
+    {
+      "path": "data/processed/crashes_2021_2025.parquet",
+      "bytes": 35179260,
+      "sha256": "ea935814dde9cf2ff0709067be173881668362c070c64e59158a6282a2e9ddc4"
+    }
+  ],
+  "source_sha256": {
+    "__init__.py": "d6f0e993166ac57cef772b3376d20a9434a689e2a812b55ed27ca9da3d4f5b4c",
+    "aggregate.py": "0e2a770319f9a5f16898838fe81c08efbae7fe89afa32328939aa4235abdc8f3",
+    "clean.py": "e89bb1f0d761284408d3372676866679b8f4dad709a34802fb42c26459648e7b",
+    "collect.py": "bdfad00193d8c1b034af533f8a2b1d16f71c10beea97683014fd89c2f7e493f4",
+    "config.py": "da0ebc9a9c0ee6092c968784fe2b0f5824d1e50a864a9587d53c883c0ecae93b",
+    "diagnostics.py": "3bbc950869fb0dc604ea606e02c4098565cb42dc24684bfcec50a661977c1d49",
+    "modes.py": "0f154ced19b88a2d6275073876684092c2f6a1568b15472e606fc7da59f93da8",
+    "network.py": "e554c7a6e90105aabcee225c41f7799793a231ef70a90ed271753bead5a850fa",
+    "phase2a.py": "d0f6859f8610d67c69a37fc29e7d5049ac698f045cda0cb38a33fbeabc2bbe03",
+    "phase2a_qa.py": "da305b2e5ce0ee6b785e9a8e73a4c1928531313bf42a6cd235be759ef836ef8d",
+    "pipeline.py": "571158851e6519d590b5a7bd8369f3d3eb848de6ceb9b272997b2fbe30085518",
+    "report.py": "e508398cbc3fc955427b4ecb55d05bdbcc0d311e9f0f1d932b4516bbe942aa51",
+    "snap.py": "b0f7dc721c8d5165b9edcd00653efdd978caf263416520fab6fc40c7932f3f30",
+    "viz.py": "2c2efb28cc88cfb2814844ab73539b6ec86a38103158b1884e94001ff3668aa3"
+  }
+}
