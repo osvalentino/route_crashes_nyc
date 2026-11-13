@@ -32,19 +32,18 @@ website.
 `main` is the shared, reviewed starting point for both of us. Nobody commits to it directly.
 
 ```
-main ──┬── phase-2a  (Osvaldo) ──► PR ──► Youni reviews & merges ──► main
-       ├── phase-3   (Youni)   ──► PR ──► Osvaldo reviews & merges ──► main
-       └── docs/…    (either)  ──► PR ──► the other reviews & merges ──► main
+main ──┬── valentino (Osvaldo) ──► PR ──► Youni reviews & merges ──► main
+       └── youni     (Youni)   ──► PR ──► Osvaldo reviews & merges ──► main
 ```
 
-- Each of us works on our own branches cut from the latest `main`: one branch per phase (`phase-2a`, `phase-3`, …) or task (`docs/…`).
+- Use only the two persistent working branches: `youni` for Youni and `valentino` for Osvaldo. Keep them current with reviewed work from `main`; do not create phase-specific or task-specific branches. This is Youni's explicit workflow preference, clarified on 2026-11-13.
 - Work only within your owned phases unless the other owner agrees.
 - Each person uses their own `.env` and API keys (separate OpenRouteService keys).
 
 ### 2. Every work session
 
 1. **Start:** pull `main` and read this file.
-2. **Branch:** create or update your phase/task branch from `main`.
+2. **Branch:** switch to your existing `youni` or `valentino` branch and update it as needed; do not create another working branch.
 3. **Build:** reusable code in `src/crashcommute/`, thin notebooks, tests in `tests/` (see Conventions).
 4. **Check:** run `pytest` before committing.
 5. **Share big outputs:** large shared outputs (OSM graph, snapped layers) go on the team drive with date-stamped filenames; note which copy you used in the Phase log.
@@ -109,7 +108,7 @@ flowchart LR
 - **0 · Repo setup** — Osvaldo — *Done.*
 - **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Local technical acceptance passed Nov 13; ready for handoff and PR review.*
-- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Implemented and locally validated Nov 13 on `phase-2b`; ready for review.*
+- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Implemented and locally validated Nov 13 on `youni`; ready for review.*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Can start now.*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub now, full after 4.*
@@ -344,3 +343,7 @@ tests/              pytest
 - 55 observed corridors have usable densities for 61,613 incidents (99.827% of this named input). Four observed entries retain 107 incidents with null rates: unnamed interstate (7), Kosciuszko Bridge with unavailable geometry (1), Sheridan's incomplete old-name cohort (86), and Southern State boundary fragment (13). Four geometry-only entries are not inferred to have zero density.
 - All 225 tests passed. Actual exports were reopened and passed 41 aggregation/source/formula checks; all 11 Phase 2b file hashes and the source fingerprint verified. All 11 Phase 2a artifact hashes remain unchanged. The Phase 2b notebook executed end to end with the crashcommute kernel and the coverage figure was inspected.
 - A small local `data/processed/phase2b_handoff_2026-11-13.tar.gz` adds the Phase 2b outputs/code/report to the matching Phase 2a handoff, without duplicating the large Phase 2a caches. Package metadata is in ignored `data/reports/audit/phase2b/package.json`. No commit, push, PR merge or external sharing performed; shared method/interface choices await normal team review.
+
+### Branch workflow correction — 2026-11-13 — Youni
+- Youni clarified that work stays on `youni` and `valentino`, without per-phase branches. This overrides the former workflow examples. Fast-forwarded all Phase 2b commits into `youni` and updated the current workflow/interface references; the earlier phase log records the historical branch creation only.
+- Synchronize the preserved work to remote `youni` before removing the redundant local/remote `phase-2b` branch. Scientific code, outputs and validation results are unchanged.

@@ -121,7 +121,7 @@ Run `python -m crashcommute.phase2b` after Phase 2a. It verifies both incident
 input hashes against `phase2a_manifest.json`, uses the matching cached original
 Overpass response plus `borough_boundaries_water.geojson`, and makes no API
 requests. It does not change the Phase 2a layers or their assignment IDs.
-Definitions here are implemented on `phase-2b` and await the usual team PR review.
+Definitions here are implemented on `youni` and await the usual team PR review.
 
 | File in `data/processed/` | Unique key | Contents |
 | --- | --- | --- |
