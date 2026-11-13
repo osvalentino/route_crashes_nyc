@@ -447,3 +447,69 @@ def outcome_table(snapped: pd.DataFrame) -> pd.DataFrame:
 
 def year_group(year) -> pd.Series:
     return np.where(pd.Series(year).astype(float) >= 2025, "2025", "2021-2024")
+
+
+# --------------------------------------------------------------------------- #
+# Inputs / limited-access outputs
+# --------------------------------------------------------------------------- #
+CRASHES_PATH = config.PROCESSED_DIR / "crashes_2021_2025.parquet"
+LA_PATH = config.PROCESSED_DIR / "crashes_limited_access.parquet"
+LA_NOCOORDS_PATH = config.PROCESSED_DIR / "crashes_limited_access_nocoords.parquet"
+SNAPPED_PATH = config.PROCESSED_DIR / "crashes_snapped.parquet"
+
+KEEP_COLS = [
+    "collision_id", "crash_date", "crash_time", "year", "month", "day_of_week", "hour", "time_unknown",
+    "borough", "zip_code", "on_street_name", "cross_street_name", "off_street_name",
+    "on_norm", "cross_norm", "off_street_norm", "match_street", "location_type", "la_corridor", "la_kind",
+    "severity", "walk", "walk_injury", "walk_fatal", "bike", "bike_injury", "bike_fatal", "bike_vehicle_any",
+    "drive_all", "drive_injury", "fatal", "ped_injured", "ped_killed", "cyc_injured", "cyc_killed",
+    "mot_injured", "mot_killed", "persons_injured", "persons_killed", "micromobility_involved",
+    "latitude", "longitude",
+]
+
+
+def prepare_crashes(path=CRASHES_PATH) -> gpd.GeoDataFrame:
+    """Read the cleaned crashes (read-only) and add mode flags and location columns."""
+    from . import modes
+
+    gdf = gpd.read_parquet(path)
+    gdf = modes.add_mode_columns(gdf)
+    gdf = add_location_columns(gdf)
+    return gpd.GeoDataFrame(gdf, geometry="geometry", crs=gdf.crs)
+
+
+def limited_access_without_coords(raw: pd.DataFrame) -> pd.DataFrame:
+    """Raw rows dropped for missing/zero coordinates whose on-street is limited-access."""
+    from . import clean, diagnostics, modes
+
+    audit = diagnostics.build_audit_table(raw)
+    dropped = audit[audit["dropped"]].copy()
+    dropped = modes.add_mode_columns(dropped)
+    dropped = add_location_columns(dropped)
+    out = dropped[dropped["location_type"].eq("limited_access")].copy()
+    out["coord_status"] = dropped.loc[out.index, "coord_status"]
+    return out
+
+
+def write_limited_access(crashes: gpd.GeoDataFrame, raw: pd.DataFrame) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    """Save limited-access crashes with coordinates (GeoParquet) and without (plain parquet)."""
+    la = crashes[crashes["location_type"].eq("limited_access")]
+    la = la[[c for c in KEEP_COLS if c in la.columns] + ["geometry"]]
+    la.to_parquet(LA_PATH, index=False)
+    nc = limited_access_without_coords(raw)
+    nc = nc[[c for c in KEEP_COLS if c in nc.columns] + ["coord_status"]].reset_index(drop=True)
+    nc["crash_date"] = pd.to_datetime(nc["crash_date"]).dt.normalize()
+    nc.to_parquet(LA_NOCOORDS_PATH, index=False)
+    return la, nc
+
+
+def la_name_review(crashes: pd.DataFrame, n: int = 50) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(top-n on_street_name values classified limited-access,
+        top-n 'parkway'/'bridge' names classified surface) for human review."""
+    vc = crashes["on_street_name"].dropna().value_counts().rename_axis("on_street_name").reset_index(name="crashes")
+    vc["norm"] = vc["on_street_name"].map(normalize_name)
+    hit = vc["norm"].map(lambda x: classify_limited_access(x, normalized=True))
+    vc["corridor"] = hit.map(lambda h: h[0] if h else None)
+    la = vc[vc["corridor"].notna()].head(n)[["on_street_name", "crashes", "corridor"]]
+    surf = vc[vc["corridor"].isna() & vc["norm"].fillna("").str.contains(r"\bPKWY\b|\bBRIDGE\b")]
+    return la.reset_index(drop=True), surf.head(n)[["on_street_name", "crashes", "norm"]].reset_index(drop=True)

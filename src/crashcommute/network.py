@@ -286,3 +286,33 @@ def build_network(force_download: bool = False, write: bool = True) -> dict:
 
 def load_layers() -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
     return gpd.read_parquet(SEGMENTS_PATH), gpd.read_parquet(INTERSECTIONS_PATH)
+
+
+# --------------------------------------------------------------------------- #
+# Spot-check plot
+# --------------------------------------------------------------------------- #
+def _point_utm(lat: float, lon: float):
+    return gpd.GeoSeries(gpd.points_from_xy([lon], [lat]), crs=config.CRS_LATLON).to_crs(config.CRS_ANALYSIS).iloc[0]
+
+
+def plot_consolidation_check(ax, res: dict, lat: float, lon: float, radius: float = 160) -> None:
+    """Original OSM nodes/edges (grey) vs consolidated nodes (orange) and segments (blue)."""
+    import osmnx as ox
+
+    from .viz import CONTEXT, S1, S2, SURFACE, map_axes
+
+    p = _point_utm(lat, lon)
+    box = p.buffer(radius).envelope
+    n0, e0 = ox.convert.graph_to_gdfs(res["G_proj"])
+    e0 = e0[e0.intersects(box)]
+    n0 = n0[n0.within(box)]
+    segs = res["segments"][res["segments"].intersects(box)]
+    nodes = res["intersections"][res["intersections"].within(box)]
+    e0.plot(ax=ax, color=CONTEXT, lw=4, alpha=0.6)
+    segs.plot(ax=ax, color=S1, lw=1.2)
+    n0.plot(ax=ax, color="#7d7c78", markersize=10, zorder=3)
+    nodes.plot(ax=ax, color=S2, markersize=60, edgecolor=SURFACE, lw=1, zorder=4)
+    ax.set_xlim(box.bounds[0], box.bounds[2]); ax.set_ylim(box.bounds[1], box.bounds[3])
+    map_axes(ax)
+    ax.text(0.01, 0.01, f"{len(n0)} OSM nodes → {len(nodes)} consolidated", transform=ax.transAxes,
+            fontsize=9, color="#52514e")
