@@ -280,3 +280,10 @@ tests/              pytest
   week-by-week plan with handoffs and sync points, phase reference, scope cuts). Same
   owners, dates and rules. Project context now says "the website" instead of "the report".
   `main` is the shared starting point; each of us branches from it.
+
+### Phase 1 local setup — 2026-11-13 — Youni
+- Created the `crashcommute` Conda environment from `environment.yml` (Python 3.12.16), including the editable package. All 67 tests passed; one pandas deprecation warning remains.
+- Regenerated Phase 1 locally: 487,929 raw rows, no duplicate IDs, 32,829 missing-coordinate rows and 5,491 zero-coordinate rows dropped, yielding 449,609 crashes in `data/processed/crashes_2021_2025.parquet`. Refreshed the committed cleaning reports.
+- The initial 50,000-row API response was interrupted. Completed the download with 5,000-row pages, up to four concurrent requests, and transient-error retries without changing project source code.
+- Repacked the cache into the default 50,000-row pages and verified `download_crashes()` reuses it locally. Original small pages remain in the sibling `_pages5000` directory under `data/raw/`. Both raw and processed data remain gitignored.
+- Reopened the GeoParquet and verified 449,609 rows, 43 columns, EPSG:32618, unique collision IDs, valid non-null geometries, and coverage of all five study years.

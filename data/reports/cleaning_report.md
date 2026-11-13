@@ -1,9 +1,9 @@
 # Phase 1 cleaning report: NYC Motor Vehicle Collisions, Crashes
 
-- Dataset: `h9gi-nx95` (NYC Open Data, SODA API); data last updated 2026-11-09T14:34:01+00:00
+- Dataset: `h9gi-nx95` (NYC Open Data, SODA API); data last updated 2026-11-13T14:30:16+00:00
 - Study period: 2021-01-01 to 2025-12-31 (by `crash_date`)
-- Downloaded: 2026-11-10T03:40:54.363593+00:00 (10 pages of 50,000 rows; server count at download time 487,929)
-- Report generated: 2026-11-10T03:45:26.852484+00:00
+- Downloaded: 2026-11-13T16:07:25.620586+00:00 (98 pages of 5,000 rows; server count at download time 487,929)
+- Report generated: 2026-11-13T16:07:45.738551+00:00
 
 ## Row counts
 

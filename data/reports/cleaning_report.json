@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-11-10T03:45:26.852484+00:00",
+  "generated_at": "2026-11-13T16:07:45.738551+00:00",
   "dataset_id": "h9gi-nx95",
-  "dataset_rows_updated_at": "2026-11-09T14:34:01+00:00",
+  "dataset_rows_updated_at": "2026-11-13T14:30:16+00:00",
   "download": {
     "dataset_id": "h9gi-nx95",
     "start": "2021-01-01",
     "end": "2025-12-31",
-    "page_size": 50000,
+    "page_size": 5000,
     "server_count": 487929,
-    "started_at": "2026-11-10T03:32:45.992864+00:00",
+    "started_at": "2026-11-13T15:56:10.777284+00:00",
     "select": [
       "collision_id",
       "crash_date",
@@ -40,9 +40,9 @@
       "vehicle_type_code_5"
     ],
     "complete": true,
-    "pages": 10,
+    "pages": 98,
     "rows_downloaded": 487929,
-    "finished_at": "2026-11-10T03:40:54.363593+00:00"
+    "finished_at": "2026-11-13T16:07:25.620586+00:00"
   },
   "study_period": [
     "2021-01-01",
