@@ -109,7 +109,7 @@ flowchart LR
 - **0 · Repo setup** — Osvaldo — *Done.*
 - **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Local technical acceptance passed Nov 13; ready for handoff and PR review.*
-- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *After 2a.*
+- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Implemented and locally validated Nov 13 on `phase-2b`; ready for review.*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Can start now.*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub now, full after 4.*
@@ -233,6 +233,16 @@ tests/              pytest
   Phase 2b; in Phase 2a their crashes are set aside, not snapped to the street network.
 - **Never group crashes by exact coordinates across years** (the geocoder changed in 2025).
   Always group by the network element a crash is assigned to.
+- **Phase 2b implementation (for shared PR review):** named incidents from both
+  coordinate cohorts are combined uniquely, with Laurelton mapped to Belt using
+  the cached OSM alt_name. The primary density is per NYC-clipped **mapped
+  road-edge km per calendar year**, not route/centreline km or personal exposure.
+  Original OSM way/structure tags supply geometry, retaining separate carriageways;
+  an explicitly labelled direction-adjusted mainline proxy is diagnostic only.
+  All five complete calendar years count, including zero-record years. Generic
+  interstates, unavailable extents, Sheridan's incomplete old-name cohort and
+  tiny boundary fragments retain counts but have null rates. Full keys, units,
+  screening rules and consumer restrictions are in `docs/interfaces.md`.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
@@ -326,3 +336,11 @@ tests/              pytest
 - Consolidated acceptance/sensitivity/visual-review conclusions into `data/reports/snapping_report.md`. Removed the separate readiness report and obsolete preflight JSON. Retained the public data manifest, thin notebook and two QA figures.
 - Moved detailed CSV inventories, QA JSON and package metadata into gitignored `data/reports/audit/`; historical paths in prior log entries refer to their previous locations. Updated the pipeline, QA writer, notebook and interface/README references so regeneration follows this layout.
 - Existing data outputs are unchanged; all 11 data checksums and the reviewed QA figure bytes verified. Updated source fingerprints and rebuilt the local handoff package with the new layout; package metadata now lives in `data/reports/audit/phase2a_package.json`. No commit, push or external sharing performed.
+
+### Phase 2b named-corridor densities — 2026-11-13 — Youni
+- Created `phase-2b` from the reviewed local `youni` Phase 2a baseline (`fcc27aa`), keeping this dependent phase isolated until its prerequisite is merged to main. Added `crashcommute.phase2b`, regression/offline integration tests, a thin executed notebook, one main report/coverage figure and a small checksummed manifest; detailed reviews stay under ignored `data/reports/audit/phase2b/`.
+- Combined 47,770 usable-coordinate and 13,950 coordinate-rejected inputs: 61,720 unique incidents. Canonicalized Laurelton to Belt, retained original labels/source provenance, and generated 378 mode summary rows and 1,890 complete year/mode rows across 63 geometry/name entries.
+- Reconstructed denominator geometry from the matching original Overpass cache, using bridge/tunnel tags and Unicode-safe names, then clipped ways to NYC. Explicit road-edge lengths preserve carriageways; mainline direction-adjusted proxy is separately named. No guessed centreline, VMT exposure, sparse-year divisor or anonymous-interstate allocation is used.
+- 55 observed corridors have usable densities for 61,613 incidents (99.827% of this named input). Four observed entries retain 107 incidents with null rates: unnamed interstate (7), Kosciuszko Bridge with unavailable geometry (1), Sheridan's incomplete old-name cohort (86), and Southern State boundary fragment (13). Four geometry-only entries are not inferred to have zero density.
+- All 225 tests passed. Actual exports were reopened and passed 41 aggregation/source/formula checks; all 11 Phase 2b file hashes and the source fingerprint verified. All 11 Phase 2a artifact hashes remain unchanged. The Phase 2b notebook executed end to end with the crashcommute kernel and the coverage figure was inspected.
+- A small local `data/processed/phase2b_handoff_2026-11-13.tar.gz` adds the Phase 2b outputs/code/report to the matching Phase 2a handoff, without duplicating the large Phase 2a caches. Package metadata is in ignored `data/reports/audit/phase2b/package.json`. No commit, push, PR merge or external sharing performed; shared method/interface choices await normal team review.

@@ -91,6 +91,29 @@ python -m crashcommute.phase2a --prepare-inputs
 This writes the two limited-access inputs and ignored name-review tables. It
 does **not** create or certify the network, snapped layers, or final manifest.
 
+## Phase 2b: named corridor densities
+
+After Phase 2a, retain its raw Overpass JSON cache and run offline:
+
+```bash
+python -m crashcommute.phase2b
+```
+
+This combines incidents with and without usable coordinates, reconstructs named
+road/bridge/tunnel geometry from the cached snapshot, clips it to NYC and exports
+`data/processed/limited_access_rates.parquet`, annual counts, corridor geometry
+and incident provenance. The primary density uses **mapped road-edge kilometres**,
+not route/centreline kilometres or traffic exposure. Missing/ambiguous lengths
+produce null rates with explicit reasons. Calendar-year annualization includes
+zero-count years; it does not divide by years with positive records.
+
+See [the Phase 2b report](data/reports/limited_access_report.md),
+[notebook](notebooks/03_limited_access_rates.ipynb), and
+[output contract](docs/interfaces.md#phase-2b-output-contract).
+Only the report, small manifest, one coverage figure and notebook are public
+analysis artifacts. Detailed source tables stay in ignored
+`data/reports/audit/phase2b/`; generated datasets remain gitignored.
+
 ## Layout
 
 See [CLAUDE.md](CLAUDE.md) for the folder layout, conventions, and decisions log.
