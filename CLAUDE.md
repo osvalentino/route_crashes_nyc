@@ -302,3 +302,9 @@ tests/              pytest
 - The initial 50,000-row API response was interrupted. Completed the download with 5,000-row pages, up to four concurrent requests, and transient-error retries without changing project source code.
 - Repacked the cache into the default 50,000-row pages and verified `download_crashes()` reuses it locally. Original small pages remain in the sibling `_pages5000` directory under `data/raw/`. Both raw and processed data remain gitignored.
 - Reopened the GeoParquet and verified 449,609 rows, 43 columns, EPSG:32618, unique collision IDs, valid non-null geometries, and coverage of all five study years.
+
+### Phase 2a corrections and handoff preparation — 2026-11-13 — Youni
+- On `youni`, after merging Valentino's three Phase 2a commits, fixed numeric-street address parsing, deterministic assignment ties, and incomplete read-only handoffs. Added crash/people/hourly conservation and join/geometry validation before final exports, a checksummed file/source manifest, reproducible crash-only preparation, and `docs/interfaces.md`.
+- Full unit/offline integration suite: 190 tests passed. Tests include actual OSMnx consolidation/layer construction on a synthetic graph and Parquet export/readback, not a citywide run.
+- Generated 47,772 coordinate-bearing and 13,954 coordinate-rejected limited-access inputs (54 corridors) plus name review tables. The old parser reduced 26,240 address values to bare street types; the fix reduces zero. Phase 1 GeoParquet was not overwritten.
+- Citywide acceptance remains incomplete: default Overpass returned 406/502; the alternate endpoint timed out after status polling. No graph cache is available locally or supplied by the team. No full-city layers/report, visual spot-checks, or empirical radius acceptance are claimed. Remaining checks and name ambiguities are documented in `data/reports/phase2a_readiness.md`; changes to shared decisions/interfaces await both owners' PR review.

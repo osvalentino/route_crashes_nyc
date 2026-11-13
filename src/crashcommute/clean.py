@@ -88,7 +88,7 @@ def parse_datetimes(df: pd.DataFrame, clog: CleaningLog | None = None) -> pd.Dat
     out["crash_datetime"] = date + offset
     out["year"] = date.dt.year.astype("Int16")
     out["month"] = date.dt.month.astype("Int8")
-    out["day_of_week"] = date.dt.dayofweek.astype("Int8")
+    out["day_of_week"] = date.dt.day_of_week.astype("Int8")
     out["day_name"] = date.dt.day_name()
     out["hour"] = out["crash_datetime"].dt.hour.astype("Int8")
     if clog:

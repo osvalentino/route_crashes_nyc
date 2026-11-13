@@ -102,11 +102,15 @@ def normalize_name(value) -> str | None:
 
 def street_from_address(value) -> str | None:
     """Street part of an NYPD off-street address ("110-00 ROCKAWAY BLVD" -> "ROCKAWAY BLVD")."""
-    norm = normalize_name(value)
-    if norm is None:
+    if _is_missing(value):
         return None
-    stripped = re.sub(r"^(\d+[A-Z]?\s+)+", "", norm).strip()
-    return stripped or None
+    # Remove the house number BEFORE normalization: normalization erases the
+    # hyphen in Queens house numbers and converts Fifth to 5. Greedily stripping
+    # numeric tokens afterwards also removes the numbered street itself.
+    street = re.sub(r"^\s*\d+[A-Za-z]?(?:\s*-\s*\d+[A-Za-z]?)?\s+", "", str(value), count=1)
+    norm = normalize_name(street)
+    # A street-only value such as '5 AVENUE' has no house number to remove.
+    return normalize_name(value) if norm in _STREET_TYPES else norm
 
 
 # --------------------------------------------------------------------------- #
@@ -324,7 +328,7 @@ def snap_intersections(crashes: gpd.GeoDataFrame, nodes: gpd.GeoDataFrame, radiu
     cross = crashes["cross_norm"].to_numpy()[ci]
     matches = np.array([(o in s) + (c in s) for o, c, s in zip(on, cross, node_sets)], dtype=int)
     cand = pd.DataFrame({"ci": ci, "node_id": nodes["node_id"].to_numpy()[ni], "dist": dist, "m": matches})
-    best = cand.sort_values(["ci", "m", "dist"], ascending=[True, False, True]).drop_duplicates("ci")
+    best = cand.sort_values(["ci", "m", "dist", "node_id"], ascending=[True, False, True, True]).drop_duplicates("ci")
     idx = crashes.index[best["ci"].to_numpy()]
     res.loc[idx, "node_id"] = best["node_id"].to_numpy()
     res.loc[idx, "distance_m"] = best["dist"].to_numpy()
@@ -363,8 +367,8 @@ def snap_to_segments(
         else np.zeros(len(ci), dtype=bool)
     match = np.array([(st in s) or (ua and (a in s)) for st, a, ua, s in zip(street, alt, use_alt, seg_sets)])
     cand = pd.DataFrame({"ci": ci, "segment_id": segs["segment_id"].to_numpy()[si], "dist": dist, "match": match})
-    named = cand[cand["match"]].sort_values(["ci", "dist"]).drop_duplicates("ci")
-    near = cand[(cand["dist"] <= nearest_radius) & ~cand["ci"].isin(named["ci"])].sort_values(["ci", "dist"])
+    named = cand[cand["match"]].sort_values(["ci", "dist", "segment_id"]).drop_duplicates("ci")
+    near = cand[(cand["dist"] <= nearest_radius) & ~cand["ci"].isin(named["ci"])].sort_values(["ci", "dist", "segment_id"])
     near = near.drop_duplicates("ci")
     for part, outcome in [(named, "segment_name_match"), (near, "segment_nearest")]:
         idx = crashes.index[part["ci"].to_numpy()]
@@ -491,14 +495,21 @@ def limited_access_without_coords(raw: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def write_limited_access(crashes: gpd.GeoDataFrame, raw: pd.DataFrame) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
-    """Save limited-access crashes with coordinates (GeoParquet) and without (plain parquet)."""
+def split_limited_access(crashes: gpd.GeoDataFrame, raw: pd.DataFrame) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    """Prepare both Phase 2b inputs without writing files."""
     la = crashes[crashes["location_type"].eq("limited_access")]
     la = la[[c for c in KEEP_COLS if c in la.columns] + ["geometry"]]
-    la.to_parquet(LA_PATH, index=False)
     nc = limited_access_without_coords(raw)
     nc = nc[[c for c in KEEP_COLS if c in nc.columns] + ["coord_status"]].reset_index(drop=True)
     nc["crash_date"] = pd.to_datetime(nc["crash_date"]).dt.normalize()
+    return la, nc
+
+
+def write_limited_access(crashes: gpd.GeoDataFrame, raw: pd.DataFrame) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    """Save limited-access crashes with coordinates and without coordinates."""
+    la, nc = split_limited_access(crashes, raw)
+    LA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    la.to_parquet(LA_PATH, index=False)
     nc.to_parquet(LA_NOCOORDS_PATH, index=False)
     return la, nc
 

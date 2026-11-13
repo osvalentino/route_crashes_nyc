@@ -52,6 +52,29 @@ def test_street_from_address():
     assert snap.street_from_address(None) is None
 
 
+@pytest.mark.parametrize('address,expected', [
+    ('350 5 AVENUE', '5 AVE'),
+    ('123 42 STREET', '42 ST'),
+    ('110-00 37 AVENUE', '37 AVE'),
+    ('350 FIFTH AVENUE', '5 AVE'),
+    ('123A EAST 42ND STREET', 'E 42 ST'),
+    ('5 AVENUE', '5 AVE'),
+    ('', None),
+])
+def test_numbered_street_addresses(address, expected):
+    assert snap.street_from_address(address) == expected
+
+
+def test_numbered_address_prefers_named_segment(tiny_network):
+    segs, nodes = tiny_network
+    segs = segs.copy()
+    segs.loc[segs.segment_id == 2, 'name_norm'] = '5 AVE'
+    crashes = _crashes([(150, 20, None, None, '350 5 AVENUE')])
+    out = snap.assign_crashes(crashes, nodes, segs)
+    assert out.loc[0, 'element_id'] == 2
+    assert out.loc[0, 'outcome'] == 'segment_name_match'
+
+
 # --------------------------------------------------------------------------- #
 # Limited-access classifier
 # --------------------------------------------------------------------------- #

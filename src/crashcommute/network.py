@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import geopandas as gpd
 import networkx as nx
 import numpy as np
 import pandas as pd
+import requests
 
 from . import collect, config, snap
 
@@ -65,15 +67,26 @@ def download_graph(force: bool = False):
         return ox.io.load_graphml(GRAPH_PATH)
     ox.settings.useful_tags_way = sorted(set(ox.settings.useful_tags_way) | set(EXTRA_WAY_TAGS))
     ox.settings.cache_folder = str(config.RAW_DIR / "osmnx_http_cache")
-    ox.settings.requests_timeout = 600
+    ox.settings.http_user_agent = "crashcommute/0.1 (https://github.com/osvalentino/route_crashes_nyc; academic research)"
+    ox.settings.requests_timeout = 180
+    ox.settings.overpass_url = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api")
     log.info("Downloading OSM drive network from Overpass (this takes several minutes)")
-    G = ox.graph.graph_from_polygon(study_polygon(), network_type="drive", simplify=True,
-                                    retain_all=False, truncate_by_edge=True)
+    try:
+        G = ox.graph.graph_from_polygon(study_polygon(), network_type="drive", simplify=True,
+                                       retain_all=False, truncate_by_edge=True)
+    except requests.RequestException as exc:
+        raise RuntimeError(
+            f"OSM download failed at {ox.settings.overpass_url}. Existing cached data was preserved. "
+            "Retry when the service is available, set OVERPASS_URL to another API base URL, "
+            "or obtain the team's osm_drive_nyc.graphml and matching metadata. "
+            "Use python -m crashcommute.phase2a --prepare-inputs for crash-only outputs."
+        ) from exc
     GRAPH_PATH.parent.mkdir(parents=True, exist_ok=True)
     ox.io.save_graphml(G, GRAPH_PATH)
     meta = {
         "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "osmnx_version": ox.__version__,
+        "overpass_url": ox.settings.overpass_url,
         "network_type": "drive",
         "polygon": "union of NYC borough boundaries, water areas included (wh2p-dxnf)",
         "simplify": True,

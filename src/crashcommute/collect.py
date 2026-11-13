@@ -101,7 +101,8 @@ def _get_json(
                 raise requests.HTTPError(f"retryable HTTP {resp.status_code}", response=resp)
             resp.raise_for_status()
             return resp.json()
-        except (requests.ConnectionError, requests.Timeout, requests.HTTPError, ValueError) as exc:
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError,
+                requests.exceptions.ChunkedEncodingError, ValueError) as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
             retryable = status is None or status in RETRY_STATUS
             if not retryable or attempt == max_retries:

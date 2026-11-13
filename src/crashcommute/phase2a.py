@@ -8,6 +8,8 @@ re-downloads unless ``--force-download`` is given. Does not modify
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -15,7 +17,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from . import aggregate, collect, config, network, snap
+from . import aggregate, collect, config, modes, network, snap
 
 log = logging.getLogger(__name__)
 
@@ -136,6 +138,86 @@ def la_corridor_counts(la: pd.DataFrame, nc: pd.DataFrame) -> pd.DataFrame:
     return t.sort_values("total", ascending=False).reset_index().rename(columns={"index": "la_corridor"})
 
 
+def validate_outputs(crashes, snapped, segments, intersections, seg_layer, node_layer, hourly, la, nc,
+                     radius=snap.INTERSECTION_RADIUS_M):
+    """Fail before exporting if assignment, join or aggregation invariants break."""
+    checks = {}
+
+    def check(name, condition):
+        checks[name] = bool(condition)
+        if not checks[name]:
+            raise ValueError(f"Phase 2a validation failed: {name}")
+
+    check("one row per input collision", accounting(snapped, len(crashes)).attrs["ok"]
+          and set(snapped.collision_id) == set(crashes.collision_id))
+    for name, layer, key in [("segments", segments, "segment_id"), ("intersections", intersections, "node_id")]:
+        check(f"{name}: unique non-null IDs", layer[key].notna().all() and layer[key].is_unique)
+        check(f"{name}: valid projected geometry", layer.crs.to_epsg() == 32618
+              and layer.geometry.notna().all() and layer.geometry.is_valid.all())
+    check("positive segment lengths", (segments.length_m > 0).all())
+    check("segment endpoints exist", set(segments.u) | set(segments.v) <= set(intersections.node_id))
+    assigned = snapped.element_type.isin(["node", "segment"])
+    check("assigned IDs and distances present", snapped.loc[assigned, "element_id"].notna().all()
+          and np.isfinite(snapped.loc[assigned, "distance_m"]).all())
+    check("unassigned collisions have no element ID", snapped.loc[~assigned, "element_id"].isna().all())
+    for outcome, limit in [("node", radius), ("segment_name_match", snap.SEGMENT_NAME_RADIUS_M),
+                           ("segment_nearest", snap.SEGMENT_NEAREST_RADIUS_M)]:
+        check(f"{outcome}: distances within tolerance",
+              snapped.loc[snapped.outcome.eq(outcome), "distance_m"].between(0, limit + 1e-7).all())
+    for typ, ids in [("node", intersections.node_id), ("segment", segments.segment_id)]:
+        check(f"{typ}: assigned IDs exist", snapped.loc[snapped.element_type.eq(typ), "element_id"].isin(ids).all())
+    limited_ids = segments.loc[segments.is_limited_access, "segment_id"]
+    check("no surface assignments to limited-access segments",
+          not snapped.loc[snapped.element_type.eq("segment"), "element_id"].isin(limited_ids).any())
+    check("limited-access inputs unique and disjoint", la.collision_id.is_unique and nc.collision_id.is_unique
+          and not set(la.collision_id) & set(nc.collision_id))
+    check("limited-access set-aside conserved", set(la.collision_id)
+          == set(snapped.loc[snapped.element_type.eq("limited_access"), "collision_id"]))
+    check("limited-access counts are unknown, not zero",
+          seg_layer.loc[seg_layer.is_limited_access, aggregate.COUNT_MODES].isna().all().all())
+    for mode in aggregate.COUNT_MODES:
+        expected = snapped.loc[assigned, "fatal" if mode == "drive_fatal" else mode].sum()
+        check(f"{mode}: aggregate total conserved", seg_layer[mode].sum() + node_layer[mode].sum() == expected)
+    for column in modes.PERSON_COLS:
+        check(f"{column}: people total conserved",
+              seg_layer[column].sum() + node_layer[column].sum() == snapped.loc[assigned, column].sum())
+    known = assigned & ~snapped.time_unknown & snapped.hour.notna()
+    check("hourly values in range", hourly.hour.between(0, 23).all())
+    for mode in aggregate.HOURLY_MODES:
+        check(f"{mode}: hourly total excludes unknown times",
+              hourly.loc[hourly["mode"].eq(mode), "count"].sum() == snapped.loc[known, mode].sum())
+    return checks
+
+
+def write_handoff(res: dict) -> None:
+    """Export classification review tables and checksummed artifact inventory."""
+    folder = config.REPORTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    res["la_review"].to_csv(folder / "limited_access_names.csv", index=False)
+    res["surface_review"].to_csv(folder / "surface_names_review.csv", index=False)
+    res["trunk_review"].to_csv(folder / "trunk_names_review.csv", index=False)
+    paths = [network.SEGMENTS_PATH, network.INTERSECTIONS_PATH, snap.SNAPPED_PATH,
+             aggregate.SEGMENTS_CRASHES_PATH, aggregate.INTERSECTIONS_CRASHES_PATH,
+             aggregate.HOURLY_PATH, snap.LA_PATH, snap.LA_NOCOORDS_PATH,
+             network.GRAPH_PATH, network.GRAPH_META_PATH, snap.CRASHES_PATH]
+    files = []
+    for path in paths:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        files.append({"path": str(path.relative_to(config.ROOT)), "bytes": path.stat().st_size,
+                      "sha256": digest.hexdigest()})
+    manifest = {"generated_at": datetime.now(timezone.utc).isoformat(),
+                "radius_m": res["radius"], "network": res["meta"],
+                "validation": res["validation"], "files": files}
+    manifest["source_sha256"] = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted((config.ROOT / "src/crashcommute").glob("*.py"))
+    }
+    (folder / "phase2a_manifest.json").write_text(json.dumps(manifest, indent=2))
+
+
 # --------------------------------------------------------------------------- #
 # Report
 # --------------------------------------------------------------------------- #
@@ -176,6 +258,11 @@ def report_markdown(res: dict) -> str:
         "",
         _md(res["la_corridors"].head(25)),
         "",
+        "Full name-classification review tables: `limited_access_names.csv`, "
+        "`surface_names_review.csv`, and `trunk_names_review.csv` in `data/reports/`. "
+        "These are classification inventories, not evidence of joint owner approval. "
+        "Confirm corridor aliases and unmatched names before Phase 2b rates are finalized.",
+        "",
         "## Choosing R (intersection crash → node)",
         "",
         "Distance from each intersection crash to the nearest candidate node:",
@@ -183,6 +270,13 @@ def report_markdown(res: dict) -> str:
         _md(res["dist_quantiles"]),
         "",
         res["radius_note"],
+        "",
+        "## Export validation",
+        "",
+        _md(pd.DataFrame([{"check": k, "passed": v} for k, v in res["validation"].items()])),
+        "",
+        "Checksums and network provenance: `phase2a_manifest.json`. "
+        "See `docs/interfaces.md` for keys, units and downstream joins.",
         "",
         "## Outcomes",
         "",
@@ -227,12 +321,43 @@ def report_markdown(res: dict) -> str:
 # --------------------------------------------------------------------------- #
 # Run
 # --------------------------------------------------------------------------- #
-def run(radius: float = snap.INTERSECTION_RADIUS_M, force_download: bool = False, write: bool = True) -> dict:
-    net = network.build_network(force_download=force_download, write=write)
-    segments, intersections = net["segments"], net["intersections"]
+def prepare_inputs(write: bool = False) -> dict:
+    """Prepare and optionally export crash-only handoffs without downloading OSM."""
     crashes = snap.prepare_crashes()
     raw = collect.download_crashes()
-    la, nc = snap.write_limited_access(crashes, raw) if write else (None, None)
+    la, nc = snap.split_limited_access(crashes, raw)
+    la_review, surface_review = snap.la_name_review(raw, n=raw.on_street_name.nunique())
+    if not (la.collision_id.is_unique and nc.collision_id.is_unique
+            and not set(la.collision_id) & set(nc.collision_id)):
+        raise ValueError("Limited-access inputs must have unique, disjoint collision IDs")
+    if write:
+        snap.LA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        la.to_parquet(snap.LA_PATH, index=False)
+        nc.to_parquet(snap.LA_NOCOORDS_PATH, index=False)
+        la_review.to_csv(config.REPORTS_DIR / "limited_access_names.csv", index=False)
+        surface_review.to_csv(config.REPORTS_DIR / "surface_names_review.csv", index=False)
+        summary = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "status": "inputs_only: full Phase 2a network, snapping and visual acceptance still required",
+            "raw_rows": len(raw), "kept_rows": len(crashes),
+            "limited_access_with_coords": len(la), "limited_access_without_coords": len(nc),
+            "limited_access_corridors": int(la.la_corridor.nunique()),
+            "address_values_reduced_to_street_type": int(crashes.off_street_norm.isin(snap._STREET_TYPES).sum()),
+            "set_aside_unique_and_disjoint": True,
+        }
+        (config.REPORTS_DIR / "phase2a_preflight.json").write_text(json.dumps(summary, indent=2))
+    return {"crashes": crashes, "raw": raw, "la": la, "nc": nc,
+            "la_review": la_review, "surface_review": surface_review}
+
+
+def run(radius: float = snap.INTERSECTION_RADIUS_M, force_download: bool = False, write: bool = True) -> dict:
+    if not np.isfinite(radius) or radius <= 0:
+        raise ValueError("Intersection radius must be a positive finite number of metres")
+    inputs = prepare_inputs()
+    crashes, la, nc = inputs["crashes"], inputs["la"], inputs["nc"]
+    net = network.build_network(force_download=force_download, write=write)
+    segments, intersections = net["segments"], net["intersections"]
 
     dist = nearest_node_table(crashes, intersections)
     snapped = snap.assign_crashes(crashes, intersections, segments, radius=radius)
@@ -240,13 +365,13 @@ def run(radius: float = snap.INTERSECTION_RADIUS_M, force_download: bool = False
     snapped = snapped[[c for c in SNAPPED_COLS if c in snapped.columns] + ["geometry"]]
     seg_layer, node_layer = aggregate.build_layers(snapped, segments, intersections)
     hourly = aggregate.hourly(snapped)
-    if write:
-        snapped.to_parquet(snap.SNAPPED_PATH, index=False)
-        aggregate.write_layers(seg_layer, node_layer, hourly)
+    validation = validate_outputs(crashes, snapped, segments, intersections, seg_layer, node_layer, hourly, la, nc,
+                                  radius=radius)
 
     q = distance_quantiles(dist)
     res = {
         "meta": net["meta"], "net_stats": net["stats"], "segments": segments, "intersections": intersections,
+        "validation": validation, "la_review": inputs["la_review"], "surface_review": inputs["surface_review"],
         "G_proj": net["G_proj"],
         "n_segments": len(segments), "n_la_segments": int(segments["is_limited_access"].sum()),
         "la_km": float(segments.loc[segments["is_limited_access"], "length_m"].sum() / 1000),
@@ -267,24 +392,45 @@ def run(radius: float = snap.INTERSECTION_RADIUS_M, force_download: bool = False
     sp = res["node_spacing"]
     res["radius_note"] = (
         f"**R = {radius:g} m.** Median distance from a node to its nearest neighbouring node is "
-        f"{sp.median():.0f} m (10th percentile {sp.quantile(0.1):.0f} m), so R stays well under half the "
-        "typical node spacing and cannot reach the next intersection along a short block. "
+        f"{sp.median():.0f} m (10th percentile {sp.quantile(0.1):.0f} m; "
+        f"{100 * (sp < 2 * radius).mean():.1f}% of nodes have a neighbour closer than 2R). "
         + RADIUS_RATIONALE
     )
     if write:
+        snapped.to_parquet(snap.SNAPPED_PATH, index=False)
+        aggregate.write_layers(seg_layer, node_layer, hourly)
+        la.to_parquet(snap.LA_PATH, index=False)
+        nc.to_parquet(snap.LA_NOCOORDS_PATH, index=False)
+        REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
         REPORT_PATH.write_text(report_markdown(res))
+        write_handoff(res)
     return res
 
 
-RADIUS_RATIONALE = ""  # filled in after inspecting the distance distribution (see CLAUDE.md)
+RADIUS_RATIONALE = (
+    "The default 25 m is a conservative spatial tolerance, not a positional-accuracy estimate. "
+    "Compare the 15/20/25/30/40/50 m coverage columns above separately for 2021–2024 and 2025. "
+    "Nearby candidate nodes can overlap; matching on/cross names takes priority over distance. "
+    "Unmatched intersections fall back to a named segment within 50 m, then a nearest segment "
+    "within 25 m. Neither larger radii nor a name match establish that a parking-lot crash "
+    "occurred on the public street. Inspect dense intersections and address stacks before "
+    "changing the tolerance. This network and these counts describe recorded crashes, "
+    "not personal risk or traffic-volume-adjusted rates."
+)
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--force-download", action="store_true")
     p.add_argument("--radius", type=float, default=snap.INTERSECTION_RADIUS_M)
+    p.add_argument("--prepare-inputs", action="store_true",
+                   help="export crash-only Phase 2b inputs without downloading OSM; not full 2a acceptance")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if a.prepare_inputs:
+        res = prepare_inputs(write=True)
+        print(f"Crash inputs only: {len(res['la']):,} with coordinates, {len(res['nc']):,} without; full 2a not validated")
+        return
     res = run(radius=a.radius, force_download=a.force_download)
     print(res["accounting"].to_string(index=False))
     print(f"report: {REPORT_PATH}")

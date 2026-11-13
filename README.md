@@ -45,6 +45,37 @@ steps and plots the results.
 pytest
 ```
 
+## Phase 2a: network and crash layers
+
+After Phase 1:
+
+```bash
+python -m crashcommute.phase2a
+```
+
+The first run downloads the NYC OSM drive network; later runs reuse its local
+cache. `--force-download` intentionally replaces it; `--radius` changes the
+intersection snapping tolerance (default 25 metres). If Overpass is unavailable,
+select another API base URL with `OVERPASS_URL` and retry. Downloads use an
+identifiable project User-Agent. The graph metadata records the selected node.
+
+Outputs include segments, intersections, assigned crashes, mode/count layers,
+hourly counts, and the two limited-access crash inputs for Phase 2b. A snapping
+report, name-classification review CSVs and a checksummed manifest are written
+to `data/reports/` only after export validation succeeds. See
+[the handoff contract](docs/interfaces.md) for filenames, keys, units and caveats.
+Full-city downloads require a working public Overpass service or a shared cached
+graph; unit/integration tests use synthetic data and do not require network access.
+
+To prepare only the crash inputs and name-review tables while OSM is unavailable:
+
+```bash
+python -m crashcommute.phase2a --prepare-inputs
+```
+
+This writes `phase2a_preflight.json` and the two limited-access inputs. It does
+**not** create or certify the network, snapped layers, or final manifest.
+
 ## Layout
 
 See [CLAUDE.md](CLAUDE.md) for the folder layout, conventions, and decisions log.
