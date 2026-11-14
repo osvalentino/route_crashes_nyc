@@ -1,0 +1,120 @@
+{
+  "generated_at": "2026-11-13T18:01:07.142518+00:00",
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "validation": {
+    "unique combined collision IDs": true,
+    "unique corridor and rate keys": true,
+    "complete calendar grid": true,
+    "valid calendar and mode keys": true,
+    "coordinate accounting": true,
+    "all original corridors retained": true,
+    "positive finite available denominators": true,
+    "held rates are null": true,
+    "study: density formula": true,
+    "annual: density formula": true,
+    "walk: crash totals": true,
+    "walk: people totals": true,
+    "walk: annual cells": true,
+    "walk: annual people cells": true,
+    "walk: coordinate-source cells": true,
+    "bike: crash totals": true,
+    "bike: people totals": true,
+    "bike: annual cells": true,
+    "bike: annual people cells": true,
+    "bike: coordinate-source cells": true,
+    "bike_vehicle_any: crash totals": true,
+    "bike_vehicle_any: people totals": true,
+    "bike_vehicle_any: annual cells": true,
+    "bike_vehicle_any: annual people cells": true,
+    "bike_vehicle_any: coordinate-source cells": true,
+    "drive_all: crash totals": true,
+    "drive_all: people totals": true,
+    "drive_all: annual cells": true,
+    "drive_all: annual people cells": true,
+    "drive_all: coordinate-source cells": true,
+    "drive_injury: crash totals": true,
+    "drive_injury: people totals": true,
+    "drive_injury: annual cells": true,
+    "drive_injury: annual people cells": true,
+    "drive_injury: coordinate-source cells": true,
+    "fatal: crash totals": true,
+    "fatal: people totals": true,
+    "fatal: annual cells": true,
+    "fatal: annual people cells": true,
+    "fatal: coordinate-source cells": true,
+    "annual totals equal study totals": true
+  },
+  "aliases": {
+    "LAURELTON PKWY": "BELT PKWY"
+  },
+  "held_corridors": {
+    "INTERSTATE (UNNAMED)": "ambiguous_interstate",
+    "SHERIDAN EXPY": "surface_replacement_name_incomplete"
+  },
+  "length_unit": "mapped road-edge km; not centreline km",
+  "source_graph_sha256": "065a2b0728c2dc6abfd543027a7445bd02902d249c313369c319251a41a57ae7",
+  "files": [
+    {
+      "path": "data/processed/crashes_limited_access.parquet",
+      "bytes": 2530965,
+      "sha256": "be5da94ec5f14deffa80a0f95ecbad1b08b80117326c89e62af8516140a6cefb"
+    },
+    {
+      "path": "data/processed/crashes_limited_access_nocoords.parquet",
+      "bytes": 679175,
+      "sha256": "c053c2c911e5daf7daac385b374f0041c639d6415f493eb5812cdd02083ff5de"
+    },
+    {
+      "path": "data/raw/borough_boundaries_water.geojson",
+      "bytes": 150240,
+      "sha256": "b86fdce4fa0ed1ba5702c7eb4fd8d31a701ccccb0aebbf3e01f6081a68d82935"
+    },
+    {
+      "path": "data/raw/osmnx_http_cache/6fb7982e7f8b1a08675ca75ce3e6aa4788f52776.json",
+      "bytes": 69810753,
+      "sha256": "a55f91ca458da4481045ff0e329cf8b2be06be6a25f4b86adb518dfd6346232e"
+    },
+    {
+      "path": "data/reports/phase2a_manifest.json",
+      "bytes": 6629,
+      "sha256": "b35fff140b707091e1f6f3eb677829188814b8d98e7a1aadb204f91503b56eb1"
+    },
+    {
+      "path": "data/reports/cleaning_report.json",
+      "bytes": 25070,
+      "sha256": "fbd9b48454489e868b17d63513c4220e6b17ff9ce655898af1c699bde25a5aee"
+    },
+    {
+      "path": "data/processed/limited_access_rates.parquet",
+      "bytes": 44472,
+      "sha256": "83a9ca94fa6a685580c2df247c06142c7f2e6c49ee4e6f40cd8dbeac5ee4e1d2"
+    },
+    {
+      "path": "data/processed/limited_access_yearly.parquet",
+      "bytes": 61405,
+      "sha256": "176a08df4b138cc74e1acfa5eef4ad08c56ae8ddc9fde9cfa31ff35690983b81"
+    },
+    {
+      "path": "data/processed/limited_access_corridors.parquet",
+      "bytes": 416121,
+      "sha256": "22c5ed76ad087a35838a0e432eaee19f6cfa41dcc07f7f63ab2caccd253a3753"
+    },
+    {
+      "path": "data/processed/limited_access_crashes.parquet",
+      "bytes": 3020045,
+      "sha256": "b725ccd924746e8353b117ee2e1162479457fe2cd520578bee1b66a63ab8aec1"
+    },
+    {
+      "path": "data/processed/limited_access_osm_ways.parquet",
+      "bytes": 511462,
+      "sha256": "71d732009d6b83b5996dec8fdaf71bd720ea571a9f9185a77d5997d37aeb3214"
+    }
+  ],
+  "source_sha256": "33d08b26d141988518e2691fb407b57d694ba68b498ade1fbfc26ae8ecf16db2"
+}

@@ -79,7 +79,7 @@ def test_bbox_edges_are_inclusive():
 @pytest.mark.parametrize(
     "value",
     ["Bike", "BIKE", "bike", "Bicycle", "bicycle", "E-Bike", "E-BIKE", "e bike", "Ebike",
-     "E-Bik", "Bicyc", "bycicle", "Bicyle", "Citi Bike", "Pedal bike", "Electric Bicycle", " bike ", "E Bike w p", "E-BIKE NO PEDALS", "Bicyclist", "CITIBIKE"],
+     "E-Bik", "Bicyc", "bycicle", "Bicyle", "Citi Bike", "Pedal bike", "Electric Bicycle", " bike ", "E Bike w p", "E-BIKE NO PEDALS", "Bicyclist", "CITIBIKE", "Pedicab", "PEDI CAB"],
 )
 def test_bike_values_match(value):
     assert clean.is_bike_type(value)
@@ -88,7 +88,7 @@ def test_bike_values_match(value):
 @pytest.mark.parametrize(
     "value",
     ["Sedan", "Motorbike", "Motorcycle", "Minibike", "Dirt Bike", "Moped", "E-Scooter",
-     "Pocket bike", "Gas bicycl", "gas bike", "Moped bike", "Pedicab", "BK", "E-Unicycle", "Station Wagon/Sport Utility Vehicle", "Bus", "", None, float("nan")],
+     "Pocket bike", "Gas bicycl", "gas bike", "Moped bike", "BK", "E-Unicycle", "Station Wagon/Sport Utility Vehicle", "Bus", "", None, float("nan")],
 )
 def test_non_bike_values_do_not_match(value):
     assert not clean.is_bike_type(value)
@@ -143,3 +143,24 @@ def test_other_injured_counts_unattributed_people():
     assert list(out["number_of_other_injured"]) == [1, 0, 0]
     assert list(out["other_injured_or_killed"]) == [True, False, True]
     assert list(out["severity"].astype(str)) == ["injury", "injury", "fatal"]
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [("E-Scooter", True), ("Standing Scooter", True), ("SCOOTER", True), ("kick scoot", True),
+     ("Lime Scoot", True), ("Razor Scoo", True), ("Motorscooter", False), ("GAS SCOOTE", False),
+     ("Moped scoo", False), ("50cc Scoot", False), ("REVEL SCOO", False), ("Handicap Scooter", False),
+     ("E-Bike", False), (None, False)],
+)
+def test_escooter_matcher(value, expected):
+    assert clean.is_escooter_type(value) is expected
+
+
+@pytest.mark.parametrize("value", ["Bike", "E-Bike", "Pedicab", "E-Scooter", "Standing Scooter"])
+def test_micromobility_matcher(value):
+    assert clean.is_micromobility_type(value)
+
+
+def test_flag_time_unknown():
+    df = pd.DataFrame({"crash_time": ["00:00", "0:00", "00:01", "23:59", None]})
+    assert list(clean.flag_time_unknown(df)["time_unknown"]) == [True, True, False, False, False]

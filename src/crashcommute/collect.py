@@ -101,7 +101,8 @@ def _get_json(
                 raise requests.HTTPError(f"retryable HTTP {resp.status_code}", response=resp)
             resp.raise_for_status()
             return resp.json()
-        except (requests.ConnectionError, requests.Timeout, requests.HTTPError, ValueError) as exc:
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError,
+                requests.exceptions.ChunkedEncodingError, ValueError) as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
             retryable = status is None or status in RETRY_STATUS
             if not retryable or attempt == max_retries:
@@ -311,8 +312,18 @@ def fetch_geojson_layer(dataset_id: str, filename: str, raw_dir: Path = config.R
     return gpd.read_file(path)
 
 
-def fetch_borough_boundaries(raw_dir: Path = config.RAW_DIR, force: bool = False):
-    """Borough polygons (shoreline-clipped), cached to ``raw_dir``."""
+BOROUGH_BOUNDARIES_WATER_ID = "wh2p-dxnf"  # Borough Boundaries (water areas included)
+
+
+def fetch_borough_boundaries(raw_dir: Path = config.RAW_DIR, force: bool = False, water: bool = False):
+    """Borough polygons, cached to ``raw_dir``.
+
+    ``water=False`` (default): shoreline-clipped (``gthc-hcne``), for land checks and maps.
+    ``water=True``: the legal city boundary including water (``wh2p-dxnf``), so bridge
+    spans fall inside it; used for the OSM network download.
+    """
+    if water:
+        return fetch_geojson_layer(BOROUGH_BOUNDARIES_WATER_ID, "borough_boundaries_water.geojson", raw_dir, force)
     return fetch_geojson_layer(BOROUGH_BOUNDARIES_ID, "borough_boundaries.geojson", raw_dir, force)
 
 

@@ -88,7 +88,7 @@ def parse_datetimes(df: pd.DataFrame, clog: CleaningLog | None = None) -> pd.Dat
     out["crash_datetime"] = date + offset
     out["year"] = date.dt.year.astype("Int16")
     out["month"] = date.dt.month.astype("Int8")
-    out["day_of_week"] = date.dt.dayofweek.astype("Int8")
+    out["day_of_week"] = date.dt.day_of_week.astype("Int8")
     out["day_name"] = date.dt.day_name()
     out["hour"] = out["crash_datetime"].dt.hour.astype("Int8")
     if clog:
@@ -204,13 +204,13 @@ def normalize_vehicle_type(value) -> str | None:
 # Matched on the normalized value with spaces removed ("E-Bike" -> "ebike").
 # The stem covers bike/bicycle and the truncations/misspellings seen in the data
 # (bik, bicyc, bycicle, bicyle, bicylce, ...).
-_BIKE_STEM = r"(?:bike?s?|bikr|bke|bic|bicy|bicyc|bicycl|bicycles?|bicycel|bicyle|bicylce|bicylc|bicyclr|bycicle|bycicl|bycycle|bycyc|bycle|bisycle|biycle|bicicle|bicicleta)"
+_BIKE_STEM = r"(?:pedicab|pedicabs|bike?s?|bikr|bke|bic|bicy|bicyc|bicycl|bicycles?|bicycel|bicyle|bicylce|bicylc|bicyclr|bycicle|bycicl|bycycle|bycyc|bycle|bisycle|biycle|bicicle|bicicleta)"
 _BIKE_PREFIX = r"(?:e|ele|elec|elect|electric|electr|pedal|pedalassist|push|citi|city|road|mountain|delivery|regular|manual|kids?|motorassisted)?"
 # Trailing qualifiers seen in the data: "E Bike w p" (with pedals), "E-BIKE NO PEDALS", "Bicyclist".
 _BIKE_SUFFIX = r"(?:ist|wp|withpedals?|nopedals?|pedals?)?"
 BIKE_PATTERN = re.compile(rf"^{_BIKE_PREFIX}{_BIKE_STEM}{_BIKE_SUFFIX}$")
 # Things that contain "bike" but are motorcycles or scooters, not bicycles.
-# Pedicabs are deliberately NOT matched (see CLAUDE.md decisions); "BK" is too ambiguous.
+# Pedicabs ARE bikes (Phase 2a decision). "BK" is too ambiguous and is not matched.
 NOT_BIKE_PATTERN = re.compile(r"motor|mini|dirt|pocket|moped|scoot|gas|quad|atv|pit")
 
 
@@ -225,6 +225,55 @@ def is_bike_type(value) -> bool:
     return bool(BIKE_PATTERN.match(compact))
 
 
+# E-scooters: any "scoo" stem (scooter, scoot, scoo, scootor; standing/kick/push/Lime/Razor),
+# excluding motorized look-alikes (motor scooter, gas scooter, moped, 50cc, Revel mopeds) and
+# mobility/handicap scooters. Unicycles, Segways and hoverboards are not included.
+SCOOTER_PATTERN = re.compile(r"scoo")
+NOT_ESCOOTER_PATTERN = re.compile(r"motor|moto|gas|mope|moped|50cc|revel|handicap|mobility")
+
+
+def is_escooter_type(value) -> bool:
+    """True if a raw vehicle-type value denotes an e-scooter / kick scooter (not a moped)."""
+    norm = normalize_vehicle_type(value)
+    if norm is None:
+        return False
+    compact = norm.replace(" ", "")
+    return bool(SCOOTER_PATTERN.search(compact)) and not NOT_ESCOOTER_PATTERN.search(compact)
+
+
+def is_micromobility_type(value) -> bool:
+    """Bike, e-bike, pedicab or e-scooter (the vehicles in the bike-mode "other" rule)."""
+    return is_bike_type(value) or is_escooter_type(value)
+
+
+def _any_vehicle_matches(df: pd.DataFrame, predicate) -> np.ndarray:
+    cols = [c for c in VEHICLE_TYPE_FIELDS if c in df.columns]
+    uniques = pd.unique(df[cols].to_numpy().ravel())
+    lookup = {v: predicate(v) for v in uniques if isinstance(v, str)}
+    flags = np.zeros(len(df), dtype=bool)
+    for c in cols:
+        flags |= df[c].map(lookup).fillna(False).to_numpy(dtype=bool)
+    return flags
+
+
+def derive_micromobility_involved(df: pd.DataFrame) -> pd.DataFrame:
+    """Add ``micromobility_involved``: a bike, e-bike, pedicab or e-scooter is among the vehicles."""
+    out = df.copy()
+    out["micromobility_involved"] = _any_vehicle_matches(out, is_micromobility_type)
+    return out
+
+
+def flag_time_unknown(df: pd.DataFrame) -> pd.DataFrame:
+    """Add ``time_unknown``: crash_time is exactly 00:00 (placeholder for an unknown time).
+
+    These crashes stay in every location count; they are excluded from hour-of-day stats only.
+    """
+    out = df.copy()
+    t = out["crash_time"].astype("string").str.strip()
+    out["time_unknown"] = t.isin(["0:00", "00:00"]).fillna(False).astype(bool)
+    return out
+
+
 def vehicle_type_value_counts(df: pd.DataFrame) -> pd.DataFrame:
     """Raw vehicle-type values across all 5 fields with counts and bike match."""
     stacked = pd.concat([df[c] for c in VEHICLE_TYPE_FIELDS if c in df.columns], ignore_index=True).dropna()
@@ -237,13 +286,7 @@ def vehicle_type_value_counts(df: pd.DataFrame) -> pd.DataFrame:
 def derive_bike_involved(df: pd.DataFrame, verbose: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Add ``bike_vehicle_involved``; return (df, table of matched raw values)."""
     out = df.copy()
-    cols = [c for c in VEHICLE_TYPE_FIELDS if c in out.columns]
-    uniques = pd.unique(out[cols].to_numpy().ravel())
-    lookup = {v: is_bike_type(v) for v in uniques if isinstance(v, str)}
-    flags = np.zeros(len(out), dtype=bool)
-    for c in cols:
-        flags |= out[c].map(lookup).fillna(False).to_numpy(dtype=bool)
-    out["bike_vehicle_involved"] = flags
+    out["bike_vehicle_involved"] = _any_vehicle_matches(out, is_bike_type)
 
     counts = vehicle_type_value_counts(out)
     matched = counts.loc[counts["is_bike"]].reset_index(drop=True)
@@ -290,6 +333,8 @@ def clean_crashes(raw: pd.DataFrame, verbose: bool = True) -> dict:
     df = filter_coordinates(df, clog)
     df = derive_severity(df)
     df, bike_values = derive_bike_involved(df, verbose=verbose)
+    df = derive_micromobility_involved(df)
+    df = flag_time_unknown(df)
     for c in ["crash_date"]:
         df[c] = pd.to_datetime(df[c]).dt.normalize()
     gdf = to_geodataframe(df)

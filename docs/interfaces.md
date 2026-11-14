@@ -1,0 +1,189 @@
+# Phase 2a handoff interfaces
+
+Implementation contract for the `youni` branch. Changes to the shared analytical
+decisions and final acceptance require review by both owners in the PR.
+
+## Reproduce and identify a run
+
+Activate `crashcommute`, generate Phase 1, then run:
+
+```bash
+python -m crashcommute.phase2a
+```
+
+The first run downloads the NYC drive network. Later runs reuse
+`data/raw/osm_drive_nyc.graphml`. Use `--force-download` only when intentionally
+replacing the graph. If a public Overpass node is unavailable, set `OVERPASS_URL`
+to an alternative instance's API base URL (for example `/api` or `/api-na`) before running.
+The selected endpoint and download time are recorded in the graph metadata.
+`python -m crashcommute.phase2a --prepare-inputs` exports the two crash-only
+inputs and review tables without OSM. This does not create a full-run manifest
+or certify the network or snapping outputs.
+
+Share the graph, its metadata, and the entire processed output set together.
+`segment_id` and `node_id` only identify elements within that graph/build: never
+join files from separate downloads. `data/reports/phase2a_manifest.json` records
+file sizes and SHA-256 checksums, so recipients can check they have the same copy.
+Keep large files in the team drive, with a date-stamped folder; add its location
+to the phase log when uploaded. Raw and processed files remain gitignored.
+
+## Output files
+
+All spatial tables are GeoParquet in **EPSG:32618**, with distances and lengths in
+metres. Latitude/longitude columns, when present, retain EPSG:4326 coordinates.
+
+| File in `data/processed/` | Key / join | Contents |
+| --- | --- | --- |
+| `segments.parquet` | unique `segment_id`; `u`, `v` → `node_id` | Undirected consolidated road edges, `length_m`, OSM names/refs/classes, `name_norm`, `is_limited_access`, `la_corridor`, line geometry. Parallel carriageways can remain separate edges. |
+| `intersections.parquet` | unique `node_id` | Consolidated graph nodes (including dead ends), incident `street_names`/`street_names_norm`, degree, `all_limited_access`, point geometry. Not every node is a multi-road intersection. |
+| `crashes_snapped.parquet` | unique `collision_id` | Every Phase 1 retained crash, original point geometry, mode/people fields, `element_type`, nullable `element_id`, `outcome`, `distance_m`, `name_match`, `fallback_from_intersection`, `snap_x`, `snap_y`. |
+| `segments_crashes.parquet` | unique `segment_id` | Segment attributes plus crash and people totals. |
+| `intersections_crashes.parquet` | unique `node_id` | Node attributes plus crash and people totals. |
+| `hourly_crashes.parquet` | `(element_type, element_id, mode, hour)` | Plain Parquet, long format, `count`; `element_type` is **`intersection` or `segment`**. Missing combinations mean zero. |
+| `crashes_limited_access.parquet` | unique `collision_id` | Retained coordinate-bearing accidents set aside by on-street name, with `la_corridor`, `la_kind`, mode/people fields and point geometry. |
+| `crashes_limited_access_nocoords.parquet` | unique `collision_id` | Plain Parquet: set-aside raw crashes rejected by coordinate filtering, with the same analytical fields and `coord_status`; no geometry. Disjoint from the previous file. |
+
+In `crashes_snapped`, `element_type` is **`node`, `segment`, `limited_access`, or
+`unsnapped`**. Join `node` to `intersections.node_id` and `segment` to
+`segments.segment_id`. The latter two types have no element ID; never join these
+null IDs or treat them as zero-count locations. `snap_x`/`snap_y` locate the assigned
+element, not a corrected incident location.
+
+## Counts and meaning
+
+- Counts cover 2021–2025 and are **crashes**, not rates. They are not divided by
+  traffic, time, population, or route length. Never label them personal risk.
+- Modes: `walk`, `bike`, `bike_vehicle_any`, `drive_all`, `drive_injury`, `fatal`;
+  walk/bike also have `_injury` and `_fatal`. `drive_fatal` aliases `fatal` in
+  aggregate tables. Mode groups overlap; do not sum them.
+- `drive_injury` means injury without a death. Injury-or-fatal driving crashes
+  require `drive_injury + drive_fatal`. A walk/bike fatal crash means that the
+  crash involved that mode and someone died, not necessarily that road user.
+- People totals: `ped_*`, `cyc_*`, `mot_*`, `persons_*` for injured/killed.
+  Cycling includes unattributed people when a micromobility vehicle was present;
+  this is a proxy, not individual-level proof of vehicle assignment.
+- `drive_all_YYYY`, `walk_YYYY`, `bike_YYYY` are annual counts, 2021 through 2025.
+- Limited-access segment counts are **null**, not zero: corridor rates belong to
+  Phase 2b. Ordinary elements with no assigned crashes have zero counts.
+- Exactly-00:00 crashes have `time_unknown=True`. They remain in spatial totals
+  but are excluded from hourly tables. Hourly totals therefore differ from
+  spatial totals. `hour` is local recorded time, 0–23.
+
+## Phase 2b and Phase 3 use
+
+Phase 2b should combine both limited-access crash files by `la_corridor` and
+report year/coordinate coverage. The shared classifier includes named bridges
+used by pedestrians/cyclists as well as motorways: "limited access" here denotes
+the analysis set-aside, not a claim that walking/cycling is forbidden.
+
+Review `limited_access_names.csv`, `surface_names_review.csv`, and
+`trunk_names_review.csv` under `data/reports/audit/` before finalizing corridor mappings.
+An OSM motorway can have `is_limited_access=True` but a null `la_corridor` when no
+alias matches; do not silently discard it. Summing both carriageways produces
+road-edge kilometres, not necessarily corridor centreline kilometres. Phase 2b
+must state and validate its denominator rather than assume this sum is correct.
+
+Phase 3 may cluster Phase 1 injury/fatal points independently. Use the consistent
+intersections file for names; account for the 2025 coordinate change and highway
+reference-point stacks. Do not treat unsnapped crashes as nonexistent.
+
+## Acceptance evidence
+
+After the main pipeline, run `python -m crashcommute.phase2a_qa`. This reads the
+saved files without API requests, verifies checksums and conservation again,
+exports actual reassignment sensitivity for 15/20/25/30/40 metres, and generates
+eight paired consolidation/snapping map windows. The thin notebook
+`notebooks/02_network_and_snapping.ipynb` reads the saved evidence.
+
+The detailed CSV and QA JSON outputs below are regenerated under the gitignored
+`data/reports/audit/` folder and shared with the data package. The primary tracked
+report is `data/reports/snapping_report.md`; there is no separate readiness report.
+
+`network_corridor_inventory.csv` explicitly includes the null-corridor group;
+`unmapped_limited_access_segments.csv` lists its individual IDs and lengths.
+Unmapped ramp/mainline lengths must not silently enter a named-corridor rate.
+Phase 2a supplies these exceptions for Phase 2b to choose a denominator policy;
+it does not claim every ramp or mixed surface/freeway name has been resolved.
+`crashes_unsnapped_audit.csv` is exported in the gitignored processed folder for
+review; these incidents remain in `crashes_snapped.parquet` as `unsnapped`.
+
+`snapping_report.md` reports node distances by year group, radius coverage,
+outcomes, unmatched shares, and export validation. `phase2a_manifest.json` is
+written only after validation passes. Automated checks cover one row per retained
+collision, valid layer keys and geometry, assignment joins, disjoint set-asides,
+and aggregate/hourly conservation. Passing them does not replace classification
+review and visual checks at dense intersections, bridge approaches, service
+roads, and off-street address stacks.
+
+## Phase 2b output contract
+
+Run `python -m crashcommute.phase2b` after Phase 2a. It verifies both incident
+input hashes against `phase2a_manifest.json`, uses the matching cached original
+Overpass response plus `borough_boundaries_water.geojson`, and makes no API
+requests. It does not change the Phase 2a layers or their assignment IDs.
+Definitions here are implemented on `youni` and await the usual team PR review.
+
+| File in `data/processed/` | Unique key | Contents |
+| --- | --- | --- |
+| `limited_access_rates.parquet` | `(la_corridor, mode)` | Whole-period counts, source-coordinate coverage, people totals, length diagnostics, explicit rate/status and annualized named-road densities. Plain Parquet. |
+| `limited_access_yearly.parquet` | `(la_corridor, mode, year)` | Complete 2021–2025 grid including zero-count years; corresponding annual counts and densities. Plain Parquet. |
+| `limited_access_corridors.parquet` | `la_corridor` | GeoParquet, EPSG:32618, unioned NYC-clipped source-way geometry and denominator diagnostics. The map union can collapse coincident geometry: calculate lengths from stored source-way totals, not the union's length. |
+| `limited_access_crashes.parquet` | `collision_id` | Plain Parquet combining both inputs with `source_file`, `source_corridor`, `has_usable_coords`, `coord_status`, canonical corridor, year, shared mode flags and people counts. Coordinates alone must not be used to decide usability. |
+| `limited_access_osm_ways.parquet` | `(way_id, la_corridor)` | GeoParquet source-way audit, clipped and original lengths, link/one-way/structure flags. `way_id` is an original OSM ID, **not** a Phase 2a `segment_id`. |
+
+### Length and time units
+
+- **Primary denominator `road_edge_km`:** sum of clipped lengths of distinct
+  named OSM way IDs per corridor. Opposite carriageways are separate edges;
+  named link ways are included. This is explicitly not corridor centreline km,
+  route km, traffic volume or person exposure. Unnamed ramps are not guessed.
+- `mainline_road_edge_km` excludes highway classes ending in `_link`.
+  `mainline_equivalent_km_proxy` halves one-way mainline lengths and retains
+  two-way lengths; it is an approximate diagnostic, not a measured centreline
+  and is not used in the primary rates.
+- A bridge span can also belong to a named parent road. `shared_structure_way_count`
+  identifies this; corridor geometries/lengths must not be summed as disjoint
+  regions. Incidents themselves remain unique and assigned to one canonical name.
+- `crashes_per_road_edge_km_year = crashes / calendar_years / road_edge_km`
+  in the summary; the annual table has a one-year denominator. Companion fields
+  give coordinate-only densities and all-person injury/death densities within
+  each mode's matching crash subset. Mode groups overlap and are never summed.
+- All five calendar years are included after checking the Phase 1 report has
+  twelve months per year and no incomplete-month flags. Zero-record years
+  remain in the denominator. `years_with_mode_records` is diagnostic and is
+  **not** the annualization denominator. A month-screening pass does not prove
+  all police reporting or road names are complete.
+- Laurelton Parkway maps to Belt Parkway based on an explicit cached OSM
+  alt_name. Use `crashcommute.phase2b.canonical` for the same alias in consumers;
+  the original incident label remains in `source_corridor`.
+
+### Missing rates and downstream scoring
+
+Use `rate_available` and `rate_status`; **never fill null rates with zero**.
+
+| Status | Meaning |
+| --- | --- |
+| `mapped_named_road_edges` | Named geometry and observed corridor records exist; densities available, including zero for a mode with no matching records. |
+| `no_named_records` | Geometry exists but this named input has no incidents; no inferred zero density. |
+| `no_mapped_geometry` | Incidents retained but no trustworthy source-way extent found. |
+| `ambiguous_interstate` | Generic interstate label cannot be placed on a single named corridor. |
+| `surface_replacement_name_incomplete` | Sheridan's old expressway label does not cover all current boulevard records; density withheld. |
+| `boundary_fragment` | Less than 100 m remains inside NYC and less than 10% of cached source-way length; a screening guard withholds a misleading extreme rate. |
+
+These are name-associated recorded crash densities, including explicitly named
+ramps, not a complete physical-corridor census. `ramp_name_hints` and
+`coordinate_coverage_pct` are diagnostics. Missing route-name attribution,
+current rather than historical OSM, jurisdiction and boundary differences remain
+limitations. Walking/cycling counts use the shared crash definitions, but a
+drive-road denominator is not a walking/cycling route length.
+
+Phase 4/5 consumers must select and label the length basis consistently before
+combining these values with surface-street or route-km metrics. No ambiguous
+generic `rate`/`crashes_per_km` alias is exported. Low-data thresholds and scoring
+policy remain Phase 4's responsibility. Retain the explicit incident counts and
+availability flags in the app/site even if a scoring layer later adds a proxy.
+
+The tracked evidence is one `limited_access_report.md`, one coverage figure,
+`phase2b_manifest.json` and a thin notebook. Detailed source-way/corridor CSVs
+live in ignored `data/reports/audit/phase2b/`. All generated datasets are ignored;
+the final committed aggregates are selected in Phase 10.
