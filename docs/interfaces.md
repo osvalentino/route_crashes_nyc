@@ -204,3 +204,14 @@ The implementation and `notebooks/04_hotspots.ipynb` belong to Youni on `youni`.
 Property-damage-only, limited-access reference, unsnapped and nearest-only uncertain records are excluded with mutually exclusive reasons under ignored `data/reports/audit/phase3/`. Coordinate-rejected Phase 1 records are outside the usable-coordinate input. Midnight records remain spatially included. No highway reference point is treated as a measured accident location. Historical interpretations are conditional on the 2026 OSM snapshot and usable geocodes.
 
 Default HDBSCAN: 20 distinct sites minimum, 10 samples, EOM, maximum 200 sites, Euclidean metres. Compare sizes 20/40/60 × samples 5/10. The 50 m bin perturbation compares identical incidents and is event-weighted, unlike the main site-level comparisons. ARI treating noise as one group must be read with membership Jaccard. `hotspots_report.md` summarizes results; `phase3_manifest.json` holds source/input/output hashes. Processed Parquets and detailed audits are ignored; distribute separately with their matching manifest. Regenerate audits with the CLI before executing the notebook.
+
+## Published collaborator handoff (Nov 15)
+
+At Youni's explicit request, nine selected outputs are now committed under
+`data/published/`: segments, intersections, both element-crash aggregates, hourly
+counts, limited-access rates/yearly/corridors, and hotspots. Earlier references
+above to ignored generated datasets describe `data/processed/`, which remains
+ignored. `data/published/README.md` explains consumption; its `manifest.json`
+checksums the byte-identical selected copies against their generation manifests.
+Use these matching files together. Pipelines continue to target `data/processed/`;
+the published subset does not include incident records or raw regeneration caches.
