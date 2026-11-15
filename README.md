@@ -117,3 +117,23 @@ analysis artifacts. Detailed source tables stay in ignored
 ## Layout
 
 See [CLAUDE.md](CLAUDE.md) for the folder layout, conventions, and decisions log.
+
+### Phase 3: injury-crash hotspots
+
+Run `python -m crashcommute.phase3` after Phase 2a in the `crashcommute` environment.
+It writes ignored `data/processed/hotspots.parquet`, incident assignments and fit sites,
+compares HDBSCAN parameters and 25/50 m site bins, and validates reopened exports.
+See the [hotspot report](data/reports/hotspots_report.md),
+[thin notebook](notebooks/04_hotspots.ipynb) and [data contract](docs/interfaces.md).
+Hotspots describe distinct recorded injury locations on surface streets; highway reference
+points and uncertain matches are excluded. They are not exposure-adjusted risk.
+
+### Ready-to-use data for collaborators
+
+Nine selected Phase 2a/2b/3 Parquets are committed in
+[`data/published/`](data/published/README.md), approximately 33.6 MB total.
+Pull this branch to use the network, crash aggregates, hourly counts, corridor
+summaries/geometry and hotspots without regenerating them. The directory includes
+a checksum manifest and reading instructions. Working outputs in `data/processed/`
+and raw data/caches remain ignored; full regeneration still needs the documented
+pipeline inputs.

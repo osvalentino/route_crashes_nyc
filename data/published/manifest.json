@@ -1,0 +1,79 @@
+{
+  "published_at": "2026-11-15T19:43:20.824743+00:00",
+  "source_commit": "8bd08b8699f9a6700cbc2166dc36096a4a96ac14",
+  "description": "Selected matching Phase 2a/2b/3 outputs; original generation manifests retain data/processed paths.",
+  "files": [
+    {
+      "path": "data/published/segments.parquet",
+      "source_path": "data/processed/segments.parquet",
+      "source_manifest": "data/reports/phase2a_manifest.json",
+      "bytes": 8811702,
+      "rows": 83133,
+      "sha256": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01"
+    },
+    {
+      "path": "data/published/intersections.parquet",
+      "source_path": "data/processed/intersections.parquet",
+      "source_manifest": "data/reports/phase2a_manifest.json",
+      "bytes": 2314243,
+      "rows": 47223,
+      "sha256": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0"
+    },
+    {
+      "path": "data/published/segments_crashes.parquet",
+      "source_path": "data/processed/segments_crashes.parquet",
+      "source_manifest": "data/reports/phase2a_manifest.json",
+      "bytes": 9394403,
+      "rows": 83133,
+      "sha256": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b"
+    },
+    {
+      "path": "data/published/intersections_crashes.parquet",
+      "source_path": "data/processed/intersections_crashes.parquet",
+      "source_manifest": "data/reports/phase2a_manifest.json",
+      "bytes": 2783582,
+      "rows": 47223,
+      "sha256": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2"
+    },
+    {
+      "path": "data/published/hourly_crashes.parquet",
+      "source_path": "data/processed/hourly_crashes.parquet",
+      "source_manifest": "data/reports/phase2a_manifest.json",
+      "bytes": 1452171,
+      "rows": 536855,
+      "sha256": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+    },
+    {
+      "path": "data/published/limited_access_rates.parquet",
+      "source_path": "data/processed/limited_access_rates.parquet",
+      "source_manifest": "data/reports/phase2b_manifest.json",
+      "bytes": 44472,
+      "rows": 378,
+      "sha256": "83a9ca94fa6a685580c2df247c06142c7f2e6c49ee4e6f40cd8dbeac5ee4e1d2"
+    },
+    {
+      "path": "data/published/limited_access_yearly.parquet",
+      "source_path": "data/processed/limited_access_yearly.parquet",
+      "source_manifest": "data/reports/phase2b_manifest.json",
+      "bytes": 61405,
+      "rows": 1890,
+      "sha256": "176a08df4b138cc74e1acfa5eef4ad08c56ae8ddc9fde9cfa31ff35690983b81"
+    },
+    {
+      "path": "data/published/limited_access_corridors.parquet",
+      "source_path": "data/processed/limited_access_corridors.parquet",
+      "source_manifest": "data/reports/phase2b_manifest.json",
+      "bytes": 416121,
+      "rows": 63,
+      "sha256": "22c5ed76ad087a35838a0e432eaee19f6cfa41dcc07f7f63ab2caccd253a3753"
+    },
+    {
+      "path": "data/published/hotspots.parquet",
+      "source_path": "data/processed/hotspots.parquet",
+      "source_manifest": "data/reports/phase3_manifest.json",
+      "bytes": 8328294,
+      "rows": 478,
+      "sha256": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324"
+    }
+  ]
+}
