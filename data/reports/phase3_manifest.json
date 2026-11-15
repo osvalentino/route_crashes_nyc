@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-11-15T19:24:46.613169+00:00",
+  "sklearn_version": "1.9.1",
+  "parameters": {
+    "min_cluster_size": 20,
+    "min_samples": 10,
+    "max_cluster_size": 200,
+    "bin_m": 25.0,
+    "footprint_m": 40.0,
+    "name_radius_m": 150.0,
+    "metric": "euclidean",
+    "cluster_selection_method": "eom",
+    "crs": "EPSG:32618"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/segments.parquet",
+      "sha256": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01"
+    },
+    {
+      "path": "data/processed/intersections.parquet",
+      "sha256": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0"
+    },
+    {
+      "path": "data/processed/crashes_snapped.parquet",
+      "sha256": "6e4de8e47e05ecedb4dd10fdd1febbc000fd07bcb15e301f67f79e69509977f5"
+    }
+  ],
+  "files": [
+    {
+      "path": "data/processed/hotspots.parquet",
+      "bytes": 8328294,
+      "sha256": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324"
+    },
+    {
+      "path": "data/processed/hotspot_assignments.parquet",
+      "bytes": 20270318,
+      "sha256": "5d24ebbb0720ba54c05b1bc05226dfd5967a6f26665fc60bbf32410af0eb63dd"
+    },
+    {
+      "path": "data/processed/hotspot_sites.parquet",
+      "bytes": 3089294,
+      "sha256": "87c02ca0a4e42ccb86e6ad3ceecf378fdb785565a9f624b30ff6e532e514a973"
+    }
+  ],
+  "source": {
+    "path": "src/crashcommute/phase3.py",
+    "sha256": "3a9da42b77c903f53cf3ab2d6e68f09cc6d670df6ca7f9dd9a3850ceb877e509"
+  },
+  "counts": {
+    "input": 449609,
+    "eligible": 158110,
+    "sites": 59182,
+    "hotspots": 478,
+    "clustered_incidents": 75376,
+    "noise_incidents": 82734
+  },
+  "validation": {
+    "unique hotspot IDs": true,
+    "unique eligible collisions": true,
+    "projected valid footprints": true,
+    "cluster and noise conserve incidents": true,
+    "site counts conserve incidents": true,
+    "membership range": true,
+    "noise has no hotspot": true,
+    "members have hotspot": true,
+    "only serious surface named assignments": true,
+    "cluster size bounds": true,
+    "names within radius": true,
+    "conserve ped_injured": true,
+    "conserve ped_killed": true,
+    "conserve cyc_injured": true,
+    "conserve cyc_killed": true,
+    "conserve mot_injured": true,
+    "conserve mot_killed": true,
+    "conserve persons_injured": true,
+    "conserve persons_killed": true,
+    "conserve 2021": true,
+    "conserve 2022": true,
+    "conserve 2023": true,
+    "conserve 2024": true,
+    "conserve 2025": true,
+    "member locations inside footprints": true
+  }
+}

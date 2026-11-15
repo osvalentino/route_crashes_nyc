@@ -109,7 +109,7 @@ flowchart LR
 - **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Local technical acceptance passed Nov 13; ready for handoff and PR review.*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Implemented and locally validated Nov 13 on `youni`; ready for review.*
-- **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Can start now.*
+- **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Implemented and locally validated Nov 15; ready for owner review/handoff.*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub now, full after 4.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
@@ -347,3 +347,11 @@ tests/              pytest
 ### Branch workflow correction — 2026-11-13 — Youni
 - Youni clarified that work stays on `youni` and `valentino`, without per-phase branches. This overrides the former workflow examples. Fast-forwarded all Phase 2b commits into `youni` and updated the current workflow/interface references; the earlier phase log records the historical branch creation only.
 - Synchronize the preserved work to remote `youni` before removing the redundant local/remote `phase-2b` branch. Scientific code, outputs and validation results are unchanged.
+
+### Phase 3 injury-location hotspots — 2026-11-15 — Youni
+- Implemented reusable `crashcommute.phase3`, six synthetic regression tests, a thin executed `04_hotspots.ipynb`, one report/figure and a checksummed manifest on `youni`. Processed datasets and detailed audits remain ignored; no new branch, commit or push.
+- Verified the three required Phase 2a input hashes. Selected 158,110 name-matched surface injury/fatal incidents from 449,609 usable-coordinate inputs; excluded 268,684 PDO, 20,857 limited-access reference, 1,262 nearest-only uncertain and 696 unsnapped incidents. Coordinate-rejected Phase 1 records remain outside this spatial input.
+- Collapsed node locations and 25 m segment bins to 59,182 distinct derived coordinates (1 cm deduplication). HDBSCAN fits unique sites without incident weights; counts/casualties aggregate afterwards. No raw-coordinate jitter or highway reference clustering.
+- Defaults 20 sites/10 samples, maximum 200 sites, EOM and Euclidean metres produced 478 clusters containing 75,376 incidents; 82,734 eligible incidents remain explicit noise. Named 477 via nearby multistreet intersections and one by explicit member-road fallback. Footprints are unions of 40 m member-site buffers, not risk/significance boundaries.
+- Compared six size/sample settings plus 50 m rebinning. Flagged 433 parameter-sensitive clusters and 94 with a member >1 km from their anchor. Retain those limitations in downstream interpretation; these are descriptive location-density clusters, not exposure-adjusted risk or validated intervention priorities.
+- Reopened all three Parquet exports and passed 25 conservation/geometry/naming invariants. Notebook executed with the crashcommute kernel and input/output/source hashes checked. Full offline suite: 231 passed. Output contract is documented in `docs/interfaces.md`; data handoff requires the ignored Parquets with `phase3_manifest.json`.

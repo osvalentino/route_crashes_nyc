@@ -187,3 +187,20 @@ The tracked evidence is one `limited_access_report.md`, one coverage figure,
 `phase2b_manifest.json` and a thin notebook. Detailed source-way/corridor CSVs
 live in ignored `data/reports/audit/phase2b/`. All generated datasets are ignored;
 the final committed aggregates are selected in Phase 10.
+
+## Phase 3 — injury-location hotspots
+
+Run `python -m crashcommute.phase3` using the checksummed Phase 2a inputs.
+The implementation and `notebooks/04_hotspots.ipynb` belong to Youni on `youni`.
+
+- `data/processed/hotspots.parquet`: one row per HDBSCAN cluster, EPSG:32618 Polygon/MultiPolygon; `hotspot_id` is run-specific (`H0001` ranked by incident count), `cluster_label` is internal. `geometry` is a union of 40 m member-site buffers, not a risk/confidence boundary.
+- `name`, nullable `name_node_id`, `name_distance_m`, `name_basis`: nearest non-limited-access multistreet intersection within 150 m of the busiest member site, otherwise explicit road-name fallback. Fallback distance may record the nearest candidate outside the naming radius. `anchor_x/y` are metres; `longitude/latitude` are EPSG:4326. Names describe the anchor vicinity, not the entire cluster.
+- `fit_locations` counts distinct rounded network coordinates; `network_sites` counts underlying node/segment-bin keys. HDBSCAN uses the former without incident weights. Node geometry is fixed; segments use 25 m bins. Quantization is along stored line direction. Raw geocodes are not jittered.
+- `crashes`, `injury_crashes`, `fatal_crashes`, `crashes_2021`…`crashes_2025`, eight shared person counts, overlapping `walk_crashes`/`bike_crashes`, and `years_with_records` summarize assigned incidents. These are counts, not exposure rates.
+- `mean_membership_probability` is a site-weighted HDBSCAN membership strength, not confidence or crash probability. `min_parameter_jaccard`/`mean_parameter_jaccard` use best non-noise site-set matches across five alternative parameter settings. `parameter_sensitive` means minimum <0.5; `diffuse_extent` means a member is >1 km from its anchor. `area_m2` is buffered display area.
+- `hotspot_assignments.parquet`: all eligible name-matched surface injury/fatal incidents, original Phase 2a columns plus site keys/coordinates/fit ID, cluster label, membership strength and nullable hotspot ID. Noise is label -1 with null hotspot ID; exclusion is distinct from noise.
+- `hotspot_sites.parquet`: all fitted unique site points, count/coordinate fields, labels, strength and nullable hotspot IDs. CRS EPSG:32618. Every eligible incident maps to one fit ID. IDs/site catalogue are specific to the input snapshot and bin width.
+
+Property-damage-only, limited-access reference, unsnapped and nearest-only uncertain records are excluded with mutually exclusive reasons under ignored `data/reports/audit/phase3/`. Coordinate-rejected Phase 1 records are outside the usable-coordinate input. Midnight records remain spatially included. No highway reference point is treated as a measured accident location. Historical interpretations are conditional on the 2026 OSM snapshot and usable geocodes.
+
+Default HDBSCAN: 20 distinct sites minimum, 10 samples, EOM, maximum 200 sites, Euclidean metres. Compare sizes 20/40/60 × samples 5/10. The 50 m bin perturbation compares identical incidents and is event-weighted, unlike the main site-level comparisons. ARI treating noise as one group must be read with membership Jaccard. `hotspots_report.md` summarizes results; `phase3_manifest.json` holds source/input/output hashes. Processed Parquets and detailed audits are ignored; distribute separately with their matching manifest. Regenerate audits with the CLI before executing the notebook.
