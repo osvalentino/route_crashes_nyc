@@ -113,7 +113,7 @@ flowchart LR
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (`score.score_route_stub`); full scorer in progress; percentiles after 4.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
-- **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Can start now.*
+- **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
 - **9 · Website content** — Both — *From Nov 25.* Osvaldo: data & cleaning, network & snapping, scoring/reference-route methods. Youni: overview, hotspots, limited-access roads, app page. Shared: limitations, what the city should do.
 - **10 · Cross-QA (each tests the other's work from a fresh clone), decide committed datasets, README final, Canvas submission** — Both — *Dec 1–3.*
@@ -407,3 +407,9 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - `.env` check: never committed (no history), ignored by `.gitignore`, not tracked. It does not
   exist in the cloud session container, so live ORS calls need the key supplied separately.
 
+
+### Phase 7 website skeleton — 2026-11-16 — Youni
+- Built a five-page Quarto site on `youni`: overview, data/methods, hotspot exploration, named-corridor comparisons and a planned-app introduction. Editorial warm-paper/forest/vermilion styling, responsive navigation and typography, keyboard focus and reduced-motion support.
+- Generated an actual OSM-network illustration and small local hotspot/corridor JSON exports from the matching published Parquets. Verified all nine published checksums; the derived snapshot records input and asset hashes. No analytical datasets or scoring interfaces changed.
+- Added name/ID search, stability filtering, hotspot selection/zoom and mode-switching corridor comparisons. Counts and limitations follow Phase 2a/2b/3; no synthetic score, percentile or live-route result is presented. The app page makes the development status explicit.
+- Rendered all five pages with Quarto 1.8.25 and inspected desktop/mobile screenshots using local Chrome. Added an artifact-only GitHub build workflow and preview/regeneration instructions. This implementation does not deploy, commit or push; full citywide mode/year exploration and validated preset commutes remain later integration work.
