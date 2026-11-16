@@ -1,0 +1,33 @@
+name: Build Quarto website
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'site/**'
+      - '.github/workflows/site-build.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/site-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.8.25'
+      - name: Render the website from committed assets
+        run: quarto render site
+      - name: Save the static site for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: commute-nyc-site
+          path: site/_site
+          retention-days: 14

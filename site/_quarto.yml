@@ -1,0 +1,36 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - index.qmd
+    - methods.qmd
+    - hotspots.qmd
+    - corridors.qmd
+    - commute.qmd
+  resources:
+    - assets/**
+website:
+  title: "How Crash-Prone Is My Commute?"
+  description: "A street-level look at recorded crashes in New York City, 2021–2025. A MUSA 5500 project by Osvaldo Aceves and Youni Chen."
+  site-url: https://osvalentino.github.io/route_crashes_nyc/
+  navbar: false
+  search: false
+format:
+  html:
+    theme: none
+    minimal: true
+    template: _includes/page.html
+    css: assets/styles.css
+    page-layout: custom
+    title-block-banner: false
+    include-before-body: _includes/header.html
+    include-after-body: _includes/footer.html
+    include-in-header:
+      text: |
+        <meta name="theme-color" content="#183d32">
+        <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    toc: false
+    anchor-sections: false
+    lang: en
+execute:
+  enabled: false

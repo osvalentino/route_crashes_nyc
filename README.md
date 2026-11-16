@@ -137,3 +137,13 @@ summaries/geometry and hotspots without regenerating them. The directory include
 a checksum manifest and reading instructions. Working outputs in `data/processed/`
 and raw data/caches remain ignored; full regeneration still needs the documented
 pipeline inputs.
+
+## Phase 7 website
+
+The [Quarto website](site/README.md) now has an editorial homepage, data/methods,
+an interactive hotspot explorer, corridor comparisons and a commute-tool introduction.
+Preview locally with `quarto preview site --port 8765`; build with `quarto render site`.
+The build uses committed lightweight map/data assets and needs no API keys.
+Planned Pages URL: <https://osvalentino.github.io/route_crashes_nyc/> (not yet deployed).
+The GitHub workflow builds a downloadable review artifact; live deployment and the
+real Panel route app remain separate steps.
