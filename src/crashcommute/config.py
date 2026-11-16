@@ -32,6 +32,7 @@ DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
 REPORTS_DIR = DATA_DIR / "reports"
+PUBLISHED_DIR = DATA_DIR / "published"  # tracked Phase 2a/2b/3 outputs; Phase 5 reads only these
 
 if load_dotenv is not None:
     load_dotenv(ROOT / ".env", override=False)
