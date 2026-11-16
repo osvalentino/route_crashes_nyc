@@ -29,11 +29,11 @@ website.
 
 ### 1. Branching: `main` is the launch point
 
-`main` is the shared, reviewed starting point for both of us. Nobody commits to it directly.
+`main` is the shared starting point for both of us. Nobody commits to it directly: all work reaches it through a PR.
 
 ```
-main ──┬── valentino (Osvaldo) ──► PR ──► Youni reviews & merges ──► main
-       └── youni     (Youni)   ──► PR ──► Osvaldo reviews & merges ──► main
+main ──┬── valentino (Osvaldo) ──► PR ──► Osvaldo merges ──► main ──► Youni reviews the code afterwards
+       └── youni     (Youni)   ──► PR ──► Youni merges   ──► main ──► Osvaldo reviews the code afterwards
 ```
 
 - Use only the two persistent working branches: `youni` for Youni and `valentino` for Osvaldo. Keep them current with reviewed work from `main`; do not create phase-specific or task-specific branches. This is Youni's explicit workflow preference, clarified on 2026-11-13.
@@ -48,7 +48,7 @@ main ──┬── valentino (Osvaldo) ──► PR ──► Youni reviews & 
 4. **Check:** run `pytest` before committing.
 5. **Share big outputs:** raw graphs, incident-level layers and caches go on the team drive with date-stamped filenames; note which copy you used in the Phase log. The nine selected analytical outputs are versioned in `data/published/` with a checksum manifest (authorized by Youni Nov 15).
 6. **Log:** append a Phase log entry starting with `phase — date — owner`. Entries are append-only.
-7. **Open a PR to `main`:** the other person reviews and merges. Changes to Decisions or `docs/interfaces.md` need approval from both owners in the PR.
+7. **Open a PR to `main` and merge it yourself.** Review policy (agreed Nov 16): either owner may merge their own PRs; the other owner reviews the code afterwards and raises issues as follow-ups. **Announce** changes to Decisions or `docs/interfaces.md` to the other owner (in the PR description and directly).
 
 ### 3. How the phases connect
 
@@ -82,7 +82,7 @@ flowchart LR
 **Wed Nov 11 – Tue Nov 17**
 - Osvaldo: Phase 2a + `score_route()` stub.
 - Youni: setup (regenerate Phase 1 data), Phase 3, site skeleton live.
-- ✔ Sync **Fri Nov 13**: `docs/interfaces.md` agreed, Decisions approved by both. `score_route()` stub ready for Youni (6).
+- ✔ Sync **Fri Nov 13**: `docs/interfaces.md` agreed, Decisions announced to both. `score_route()` stub ready for Youni (6).
 - ✔ Sync **Tue Nov 17**: 2a merged, layers handed off.
   - Osvaldo → Youni (2b, 3 naming, 7): segments, intersections, `*_crashes`, `hourly_crashes`, `crashes_snapped` parquet files.
   - Osvaldo → Youni (2b): `crashes_limited_access*.parquet` + reviewed limited-access name list.
@@ -107,11 +107,11 @@ flowchart LR
 
 - **0 · Repo setup** — Osvaldo — *Done.*
 - **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
-- **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Local technical acceptance passed Nov 13; ready for handoff and PR review.*
-- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Implemented and locally validated Nov 13 on `youni`; ready for review.*
-- **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Implemented and locally validated Nov 15; ready for owner review/handoff.*
+- **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
+- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
+- **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub now, full after 4.*
+- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (`score.score_route_stub`); full scorer in progress; percentiles after 4.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Can start now.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
@@ -131,19 +131,33 @@ Never cut: the website, the README website URL, a reproducible pipeline.
 
 ```
 src/crashcommute/   importable package; all reusable logic lives here
-  config.py         paths, CRS, study period, bbox, env-var secrets
+  config.py         paths (incl. PUBLISHED_DIR), CRS, study period, bbox, env-var secrets
   collect.py        SODA API download with paging, retry, and raw-page cache
   clean.py          dedupe, datetime, coordinate filter, severity/road-user/bike flags, GeoDataFrame
   report.py         cleaning report (Markdown + JSON)
   pipeline.py       `python -m crashcommute.pipeline`: Phase 1 end to end
   diagnostics.py    read-only pre-Phase-2 checks (stacked coords, missing coords, hour 0)
+  modes.py          walk / bike / drive mode flags and people counts (shared definitions)
+  network.py        OSM drive graph download/cache, consolidation, segments + intersections layers
+  snap.py           name normalizer, limited-access classifier, crash location types, snapping
+  aggregate.py      segment/intersection crash counts and the hourly table
+  phase2a.py        `python -m crashcommute.phase2a`: Phase 2a end to end (+ phase2a_qa.py checks)
+  phase2b.py        `python -m crashcommute.phase2b`: limited-access corridor rates
+  phase3.py         `python -m crashcommute.phase3`: HDBSCAN injury hotspots
+  score.py          Phase 5: output schema, score_line(), score_route(), stub
+  geocode.py        Phase 5: NYC GeoSearch geocoding + autocomplete (cached)
+  routing.py        Phase 5: OpenRouteService directions client (cached, throttled)
+  viz.py            shared plot styling
+docs/
+  interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
 notebooks/          thin notebooks that call src functions and show results
-data/raw/           API page cache + metadata (gitignored)
-data/processed/     GeoParquet outputs (gitignored)
-data/reports/       cleaning reports (committed)
+data/raw/           API page cache, OSM graph, ors_cache/, geosearch cache (gitignored)
+data/processed/     pipeline outputs (gitignored)
+data/published/     selected Phase 2a/2b/3 outputs, tracked, with manifest.json; Phase 5 reads only these
+data/reports/       reports, manifests, figures (committed); audit/ is gitignored
 app/                Panel app (Phase 6)
 site/               Quarto site (Phase 7)
-tests/              pytest
+tests/              pytest (fixtures/ holds the score_route stub example)
 ```
 
 ## Conventions
@@ -242,6 +256,26 @@ tests/              pytest
   interstates, unavailable extents, Sheridan's incomplete old-name cohort and
   tiny boundary fragments retain counts but have null rates. Full keys, units,
   screening rules and consumer restrictions are in `docs/interfaces.md`.
+- **Route scoring (Phase 5, Nov 16; details in `docs/interfaces.md`):**
+  1. One function, `score.score_line()`, scores every route: user routes now, Phase 4
+     reference routes later. Nothing else computes route scores.
+  2. Primary metric per mode, in recorded crashes per km (2021–2025): walk = walk crashes;
+     bike = bike crashes (bike definition above); drive = all crashes. Secondary:
+     injury+fatal crashes per km, and persons injured/killed by road user.
+  3. Highways are scored like two-way streets: a route along a limited-access corridor
+     picks up crashes in both directions. 2b rates are per carriageway (road-edge) km, so
+     expected crashes = rate × route km on the corridor × carriageways, where carriageways
+     = 2 if the matched limited-access segment is a one-way edge (a divided road), else 1.
+  4. Limited-access length with no usable rate (including most ramps) is "not covered": it
+     lowers `coverage_share` and never counts as zero crashes.
+  5. Port Authority crossings (Lincoln Tunnel, Holland Tunnel, George Washington Bridge,
+     Goethals Bridge, Outerbridge Crossing, Bayonne Bridge) are "not covered" regardless of
+     their rate, because NYPD records almost none of their crashes; a data note is added.
+  6. Walk and bike routes get limited-access contributions only on bridges they cross
+     (mode-specific counts), never from expressways.
+  7. Off-street portions (greenways, park paths) are "not covered", not "safe": the dataset
+     only records motor-vehicle crashes.
+  - Phase 5 reads inputs only from `data/published/` (`config.PUBLISHED_DIR`).
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
@@ -360,3 +394,16 @@ tests/              pytest
 - At Youni's explicit request, selected nine matching Phase 2a/2b/3 Parquets for `data/published/` (33,606,393 bytes), rather than tracking the entire processed directory. Original raw/processed data, graph caches, incident-level records and handoff archives remain ignored.
 - Copied the network layers, element aggregates, hourly counts, three corridor summary/geometry tables and hotspots byte-for-byte; checked all copies against their phase-manifest hashes and recorded sizes/rows/checksums in `data/published/manifest.json`.
 - Added published-data consumer instructions and updated the current data-sharing convention. This is a selected result-consumption handoff, not a complete raw-data or Phase 3 regeneration bundle. Publication is on `youni`; normal review/merge into `main` remains separate.
+
+### Phase 5 stub and review policy — 2026-11-16 — Osvaldo
+- Recorded the review policy (either owner merges their own PRs; the other reviews afterwards;
+  Decisions/interface changes are announced) and the seven Phase 5 scoring decisions. Marked
+  2a, 2b and 3 Done; updated the folder layout (docs/, data/published/, newer modules).
+- Added `config.PUBLISHED_DIR`; Phase 5 reads only `data/published/`.
+- Shipped `score.score_route_stub()` and the output schema (`score.py` dataclasses,
+  `score.from_dict()` validator), with `tests/fixtures/score_route_example.json` (two walk
+  routes near 2nd Ave: one passing hotspot H0003, one 39%-covered esplanade route flagged
+  low_data). Schema and scoring rules documented in `docs/interfaces.md` (Phase 5 section).
+- `.env` check: never committed (no history), ignored by `.gitignore`, not tracked. It does not
+  exist in the cloud session container, so live ORS calls need the key supplied separately.
+

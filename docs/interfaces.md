@@ -215,3 +215,111 @@ ignored. `data/published/README.md` explains consumption; its `manifest.json`
 checksums the byte-identical selected copies against their generation manifests.
 Use these matching files together. Pipelines continue to target `data/processed/`;
 the published subset does not include incident records or raw regeneration caches.
+
+## Phase 5 — `score_route()` output schema and scoring rules
+
+Owner: Osvaldo. Code: `src/crashcommute/score.py` (schema, `score_line`, `score_route`,
+`score_route_stub`), `geocode.py`, `routing.py`. Inputs are read **only** from
+`data/published/` through `config.PUBLISHED_DIR`. Changes here are announced to the other
+owner (review policy in CLAUDE.md).
+
+### Calling it (Phase 6)
+
+```python
+from crashcommute import score
+result = score.score_route_stub(origin, destination, mode)        # no network; fixed example
+result = score.score_route(origin, destination, mode, alternatives=True)   # real scorer
+```
+
+`origin` / `destination` are free text ("Union Square") or `(lon, lat)` tuples (EPSG:4326),
+which skip geocoding. `mode` is `"walk"`, `"bike"` or `"drive"`. Both functions return a
+plain JSON-serializable `dict` that validates with `score.from_dict()`. Errors are
+**returned**, not raised: `status == "error"` with an `error` object and no routes.
+
+### Top level (`ScoreResult`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | str | `"1.0"` |
+| `status` | str | `"ok"` or `"error"` |
+| `error` | object or null | `{code, message, detail}`; `message` is plain language for display; `detail` is technical (never contains secrets). Codes: `invalid_input`, `no_geocode_match`, `outside_nyc`, `geocoder_unavailable`, `unroutable`, `ors_quota_exhausted`, `ors_unavailable`, `missing_api_key`, `internal_error` |
+| `query` | object | `origin`, `destination` (Place or null), `mode`, `alternatives` |
+| `routes` | list | One `RouteScore` per route; index 0 is ORS's recommended route. Empty on error |
+| `generated_at` | str | ISO-8601 UTC |
+| `data_version` | object | `published_source_commit`, `osm_downloaded_at`, `crash_years` |
+| `is_stub` | bool | `true` only for `score_route_stub()` |
+
+`Place`: `label`, `lon`, `lat` (EPSG:4326), `source` (`geosearch` or `coordinates`),
+`confidence` (GeoSearch 0–1, null for coordinates), `borough` (nullable).
+
+### Per route (`RouteScore`)
+
+| Field | Type / unit | Meaning |
+|---|---|---|
+| `route_index` | int | 0 = recommended, 1.. = ORS alternatives |
+| `mode`, `ors_profile` | str | `walk`/`foot-walking`, `bike`/`cycling-regular`, `drive`/`driving-car` |
+| `distance_km`, `duration_min` | float | ORS length and travel time |
+| `geometry` | GeoJSON | `{"type": "LineString", "coordinates": [[lon, lat], ...]}`, **EPSG:4326** |
+| `metrics.primary_metric` | str | `walk_crashes_per_km`, `bike_crashes_per_km` or `all_crashes_per_km` |
+| `metrics.crashes_per_km` | float or null | Primary-mode recorded crashes (2021–2025 total) per **covered** km. Null if nothing is covered |
+| `metrics.crashes_per_km_year` | float or null | `crashes_per_km / 5` |
+| `metrics.injury_fatal_per_km` | float or null | Primary-mode crashes with an injury or death, per covered km |
+| `metrics.persons_injured_per_km`, `persons_killed_per_km` | float or null | All people hurt in all crashes, per covered km |
+| `crashes.total / injury / fatal` | float | Primary-mode crashes on the covered part (`injury` = injured, nobody killed). Fractional when limited-access expectations are included |
+| `crashes.all_crashes` | float | Every recorded crash on the covered part (all modes) |
+| `people.*` | float | `ped_`, `cyc_`, `mot_`, `persons_` × `injured`/`killed` for all crashes on the covered part. Cyclists include e-bike/e-scooter riders per the bike definition |
+| `coverage.route_km`, `covered_km`, `coverage_share` | float | `coverage_share = covered_km / route_km` (0–1) |
+| `coverage.surface_km`, `limited_access_km` | float | Route km on surface streets / on limited-access roads |
+| `coverage.not_covered_km` | object | km by reason: `off_street`, `no_usable_rate`, `port_authority`, `expressway_not_scored_for_mode` |
+| `hourly.counts` | 24 ints | Primary-mode crashes by recorded hour on matched surface elements, **excluding `time_unknown`** (exactly 00:00) |
+| `hourly.total`, `hourly.worst_hours`, `hourly.rule` | | Up to 3 `{hour, count}`; see ranking rule below |
+| `hotspots[]` | list | `hotspot_id`, `name`, `injury_crashes` (whole cluster, Phase 3), `distance_m`, `parameter_sensitive`, `diffuse_extent`, anchor `lon`/`lat` |
+| `matched.segment_ids`, `intersection_ids` | int lists | IDs in `data/published/segments.parquet` / `intersections.parquet` (this OSM build only) |
+| `matched.corridors[]` | list | `corridor`, `route_km`, `carriageways`, `status`, `rate_per_km_year`, `expected_crashes` |
+| `low_data`, `low_data_reasons` | bool, list | See rule below |
+| `percentile`, `percentile_bin` | null | **Null until Phase 4** (reference-route percentiles via `percentile_of(value, mode, length_km)`) |
+| `data_notes` | list of str | Plain-language caveats the app should display |
+
+### Scoring rules (`score_line(route_geometry, mode)`)
+
+One function scores every route (user routes now, Phase 4 reference routes later).
+
+1. **Route pieces.** The route (EPSG:4326 input) is projected to EPSG:32618 and cut into
+   pieces of at most 10 m. Each piece is classified by the nearest network element within
+   20 m of its midpoint:
+   - **drive:** nearest limited-access segment if it is closer than the nearest surface
+     segment, else the nearest surface segment, else off-street.
+   - **walk / bike:** limited-access segments count only if their corridor is a **bridge**
+     (decision 6). If the only segment within 20 m is an expressway, the piece is
+     `expressway_not_scored_for_mode`; if nothing is within 20 m it is `off_street`.
+2. **Surface streets** (pieces on surface streets): a non-limited-access segment is matched
+   if at least 50% of its length lies inside a 20 m buffer of those pieces. Intersections
+   are matched if within 20 m of them (nodes whose segments are all limited-access are
+   excluded). Matching uses only the surface pieces, so a route on an elevated expressway
+   never collects the streets underneath. Crash and people counts are exact sums of the
+   Phase 2a element aggregates (each crash belongs to one element, so no double counting).
+3. **Limited-access pieces.** The corridor is the matched segment's `la_corridor`
+   (canonicalized with `phase2b.canonical`).
+   - **Port Authority** corridors (Lincoln Tunnel, Holland Tunnel, George Washington Bridge,
+     Goethals Bridge, Outerbridge Crossing, Bayonne Bridge) are not covered, whatever their
+     rate, with a data note.
+   - Pieces with no corridor (most ramps) or a corridor whose 2b `rate_available` is false
+     are not covered (`no_usable_rate`); they never count as zero crashes.
+   - Otherwise expected crashes = `rate × piece km × carriageways × 5 years`, with the 2b
+     rate for the route's mode (`walk`, `bike`, `drive_all`; injury = `drive_injury`,
+     fatal = `fatal` rows for drive). **Carriageways** = 2 if the matched segment is a
+     one-way edge (a divided road whose other direction is a separate edge), else 1. People
+     use the corridor's `drive_all` people counts per road-edge km, scaled the same way.
+   - For walk/bike bridge contributions the 2b tables have no injury/fatal split, so those
+     expected crashes are counted as injury (fatal 0) and a data note says so.
+4. **Coverage.** `covered_km` = surface pieces + scored limited-access pieces. Per-km metrics
+   divide by `covered_km`, not route length, so uncovered parts neither dilute nor inflate them.
+5. **Hourly profile and worst hours.** Hourly counts come from `hourly_crashes.parquet` for
+   the matched surface elements and the primary mode (`walk`, `bike`, `drive_all`); limited-
+   access corridors have no hourly data. Worst hours are ranked only if the profile has at
+   least **20** crashes; an hour needs at least **3** crashes to be ranked; top 3 by count,
+   ties broken by the earlier hour.
+6. **Hotspots.** A Phase 3 hotspot is on the route if its footprint is within **25 m** of the
+   route line. (Hotspot member elements are not published, so element-sharing is not used.)
+7. **low_data** is true when `coverage_share < 0.5` (reason given). Phase 4 adds a minimum
+   crash-count rule; until then the count-based rule and percentiles stay null/absent.

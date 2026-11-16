@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "status": "ok",
+  "error": null,
+  "query": {
+    "origin": {"label": "East 50th Street & 2nd Avenue, Manhattan, New York, NY, USA", "lon": -73.96903, "lat": 40.75488, "source": "geosearch", "confidence": 0.8, "borough": "Manhattan"},
+    "destination": {"label": "East 60th Street & 2nd Avenue, Manhattan, New York, NY, USA", "lon": -73.96231, "lat": 40.76155, "source": "geosearch", "confidence": 0.8, "borough": "Manhattan"},
+    "mode": "walk",
+    "alternatives": true
+  },
+  "routes": [
+    {
+      "route_index": 0,
+      "mode": "walk",
+      "ors_profile": "foot-walking",
+      "distance_km": 0.93,
+      "duration_min": 11.2,
+      "geometry": {"type": "LineString", "coordinates": [[-73.96903, 40.75488], [-73.96753, 40.75693], [-73.96601, 40.75901], [-73.96480, 40.76068], [-73.96401, 40.76179], [-73.96231, 40.76155]]},
+      "metrics": {"primary_metric": "walk_crashes_per_km", "crashes_per_km": 46.3, "crashes_per_km_year": 9.26, "injury_fatal_per_km": 46.3, "persons_injured_per_km": 141.9, "persons_killed_per_km": 0.0},
+      "crashes": {"total": 43.0, "injury": 43.0, "fatal": 0.0, "all_crashes": 312.0},
+      "people": {"ped_injured": 44.0, "ped_killed": 0.0, "cyc_injured": 31.0, "cyc_killed": 0.0, "mot_injured": 57.0, "mot_killed": 0.0, "persons_injured": 132.0, "persons_killed": 0.0},
+      "coverage": {"route_km": 0.93, "covered_km": 0.93, "coverage_share": 1.0, "surface_km": 0.93, "limited_access_km": 0.0, "not_covered_km": {"off_street": 0.0, "no_usable_rate": 0.0, "port_authority": 0.0, "expressway_not_scored_for_mode": 0.0}},
+      "hourly": {"counts": [1, 0, 0, 0, 0, 1, 1, 2, 3, 2, 2, 3, 3, 2, 3, 4, 3, 4, 3, 2, 1, 1, 1, 0], "total": 42, "worst_hours": [{"hour": 15, "count": 4}, {"hour": 17, "count": 4}, {"hour": 11, "count": 3}], "rule": "rank hours with >= 3 crashes; needs >= 20 crashes in the profile; ties broken by earlier hour"},
+      "hotspots": [{"hotspot_id": "H0003", "name": "Near 2nd Avenue & East 58th Street", "injury_crashes": 553, "distance_m": 0.0, "parameter_sensitive": true, "diffuse_extent": false, "lon": -73.96480, "lat": 40.75999}],
+      "matched": {"segment_ids": [2481, 2483, 2497, 2498, 2512, 2513, 2524, 2531, 2532, 2533], "intersection_ids": [204, 209, 212, 215, 218, 221, 226, 2498, 2501, 2506, 2511], "corridors": []},
+      "low_data": false,
+      "low_data_reasons": [],
+      "percentile": null,
+      "percentile_bin": null,
+      "data_notes": [
+        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
+        "The route passes a cluster of injury crashes (Near 2nd Avenue & East 58th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
+        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
+      ]
+    },
+    {
+      "route_index": 1,
+      "mode": "walk",
+      "ors_profile": "foot-walking",
+      "distance_km": 1.24,
+      "duration_min": 14.9,
+      "geometry": {"type": "LineString", "coordinates": [[-73.96903, 40.75488], [-73.96558, 40.75342], [-73.96172, 40.75512], [-73.95893, 40.75891], [-73.95844, 40.76043], [-73.96231, 40.76155]]},
+      "metrics": {"primary_metric": "walk_crashes_per_km", "crashes_per_km": 12.5, "crashes_per_km_year": 2.5, "injury_fatal_per_km": 12.5, "persons_injured_per_km": 35.0, "persons_killed_per_km": 0.0},
+      "crashes": {"total": 6.0, "injury": 6.0, "fatal": 0.0, "all_crashes": 41.0},
+      "people": {"ped_injured": 6.0, "ped_killed": 0.0, "cyc_injured": 3.0, "cyc_killed": 0.0, "mot_injured": 8.0, "mot_killed": 0.0, "persons_injured": 17.0, "persons_killed": 0.0},
+      "coverage": {"route_km": 1.24, "covered_km": 0.48, "coverage_share": 0.387, "surface_km": 0.48, "limited_access_km": 0.0, "not_covered_km": {"off_street": 0.76, "no_usable_rate": 0.0, "port_authority": 0.0, "expressway_not_scored_for_mode": 0.0}},
+      "hourly": {"counts": [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0], "total": 6, "worst_hours": [], "rule": "rank hours with >= 3 crashes; needs >= 20 crashes in the profile; ties broken by earlier hour"},
+      "hotspots": [],
+      "matched": {"segment_ids": [2402, 2405, 2416], "intersection_ids": [190, 197, 2386], "corridors": []},
+      "low_data": true,
+      "low_data_reasons": ["Only 39% of this route has crash data (needs at least 50%)."],
+      "percentile": null,
+      "percentile_bin": null,
+      "data_notes": [
+        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
+        "0.76 km of this route is on paths away from streets (for example the East River Esplanade). Crashes there are not recorded in this dataset, so that part is not scored. It is not the same as zero crashes.",
+        "Too few crashes to rank the worst hours of the day."
+      ]
+    }
+  ],
+  "generated_at": "2026-11-16T12:00:00+00:00",
+  "data_version": {"published_source_commit": "8bd08b8699f9a6700cbc2166dc36096a4a96ac14", "osm_downloaded_at": "2026-11-13T16:50:59+00:00", "crash_years": "2021-2025"},
+  "is_stub": true
+}
