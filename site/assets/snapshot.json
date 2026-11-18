@@ -1,6 +1,6 @@
 {
   "generator_sha256": "6ee441c2b828742f15cb8a3caf3e289c7c9588e6c4ed0ec7d03941f9d8af7414",
-  "source_manifest_sha256": "1b7feaf61b05a40e2c0f678df941f94dd75e11f95a955fe8d2f282f385bb0d03",
+  "source_manifest_sha256": "c6e5a795a1e0a1e8171ebbfeb0dc20a07d0f51ad056448ebc7f9f5fc1108bfd9",
   "inputs": [
     {
       "path": "data/published/segments.parquet",
@@ -73,6 +73,84 @@
       "bytes": 8328294,
       "rows": 478,
       "sha256": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324"
+    },
+    {
+      "path": "data/published/footway_links.parquet",
+      "source_path": "data/processed/footway_links.parquet",
+      "bytes": 1663607,
+      "rows": 18077,
+      "sha256": "dc7a20623851ac741278a83ed457cb7f855dfbb98b970d104d3675d847e9e8c4",
+      "source_manifest": "data/reports/footway_integration.md",
+      "base_inputs": {
+        "segments.parquet": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01",
+        "intersections.parquet": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0",
+        "hotspots.parquet": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324",
+        "segments_crashes.parquet": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b",
+        "intersections_crashes.parquet": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2",
+        "hourly_crashes.parquet": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+      },
+      "source_sha256": {
+        "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
+        "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
+      }
+    },
+    {
+      "path": "data/published/hotspot_elements.parquet",
+      "source_path": "data/processed/hotspot_elements.parquet",
+      "bytes": 122993,
+      "rows": 20168,
+      "sha256": "6d98f75a22faf6fbb5d72b4cd6ce5140635079b9b1fc5a73dae5789cc669a40f",
+      "source_manifest": "data/reports/footway_integration.md",
+      "base_inputs": {
+        "segments.parquet": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01",
+        "intersections.parquet": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0",
+        "hotspots.parquet": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324",
+        "segments_crashes.parquet": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b",
+        "intersections_crashes.parquet": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2",
+        "hourly_crashes.parquet": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+      },
+      "source_sha256": {
+        "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
+        "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
+      }
+    },
+    {
+      "path": "data/published/reference_percentiles.parquet",
+      "source_path": "data/processed/reference_percentiles.parquet",
+      "source_manifest": "data/reports/reference_routes_report.md",
+      "bytes": 12029,
+      "rows": 6,
+      "sha256": "456d9575cd31e4f098716e1998c7a5f27aee4a7a8b6da643ca8c3d3335330003",
+      "published_at": "2026-11-18T18:05:56+00:00",
+      "phase": "4",
+      "scoring_policy": "waytype-parent-links-v2",
+      "source_sha256": {
+        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
+        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
+        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
+        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
+        "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
+      }
+    },
+    {
+      "path": "data/published/reference_routes.parquet",
+      "source_path": "data/processed/reference_routes.parquet",
+      "source_manifest": "data/reports/reference_routes_report.md",
+      "bytes": 523103,
+      "rows": 150,
+      "sha256": "26d8c7587ec92e7d101062aa78b7162939b807d48cae31f579089be3ec19ed62",
+      "published_at": "2026-11-18T18:05:56+00:00",
+      "phase": "4",
+      "scoring_policy": "waytype-parent-links-v2",
+      "source_sha256": {
+        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
+        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
+        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
+        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
+        "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
+      }
     }
   ],
   "hotspots": 478,

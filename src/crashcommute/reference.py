@@ -181,7 +181,7 @@ def sample_routes(nodes: pd.DataFrame, target_per_mode: int = TARGET_PER_MODE, m
                      "origin_lon": o[0], "origin_lat": o[1], "dest_lon": dst[0], "dest_lat": dst[1],
                      "straight_km": round(float(np.hypot(*(xy[j] - xy[i]))) / 1000, 3),
                      "length_km": round(r.distance_km, 3), "duration_min": r.duration_min,
-                     "geometry_ll": r.geometry, "cache_key": key})
+                     "geometry_ll": r.geometry, "waytypes_json": json.dumps(r.waytypes), "cache_key": key})
         if stats.attempts % 25 == 0:
             log.info("attempts %d, live requests %d, routes %s", stats.attempts,
                      routing.request_count - start_requests, {m: sum(c.values()) for m, c in counts.items()})
@@ -221,8 +221,9 @@ def score_references(routes: pd.DataFrame, layers=None) -> gpd.GeoDataFrame:
     L = layers or score.get_layers()
     recs = []
     for row in routes.to_dict("records"):
-        rs = score.to_dict(score.score_line(row["geometry_ll"], row["mode"], L))
-        recs.append({k: v for k, v in row.items() if k != "geometry_ll"} | flatten_score(rs)
+        rs = score.to_dict(score.score_line(row["geometry_ll"], row["mode"], L,
+                          waytypes=json.loads(row.get("waytypes_json") or "null")))
+        recs.append({k: v for k, v in row.items() if k != "geometry_ll"} | {"scoring_policy": score.route_types.POLICY_VERSION, "matching_context": L.data_version.get("matching_context", "none")} | flatten_score(rs)
                     | {"geometry": shape(row["geometry_ll"])})
     gdf = gpd.GeoDataFrame(recs, geometry="geometry", crs=config.CRS_LATLON).to_crs(config.CRS_ANALYSIS)
     gdf["eligible"] = gdf["coverage_share"].ge(score.LOW_DATA_COVERAGE) & ~gdf["low_data"].astype(bool)
@@ -267,6 +268,10 @@ def merge_bins(counts: list[tuple[tuple[float, float], int]], min_n: int = MIN_E
 def build_percentile_table(ref: pd.DataFrame, target_per_mode: int = TARGET_PER_MODE,
                            min_n: int = MIN_ELIGIBLE) -> pd.DataFrame:
     """One row per (mode, merged bin, metric): n_eligible and quantiles 0..100 (101 values)."""
+    if "scoring_policy" not in ref or not ref.scoring_policy.eq(score.route_types.POLICY_VERSION).all():
+        raise ValueError("Re-score references with the current policy before building percentiles")
+    if "matching_context" in ref and ref.matching_context.nunique(dropna=False)!=1:
+        raise ValueError("Reference scoring contexts must match before pooling distributions")
     rows = []
     for mode in BINS:
         g = ref[ref["mode"].eq(mode)]
@@ -276,11 +281,15 @@ def build_percentile_table(ref: pd.DataFrame, target_per_mode: int = TARGET_PER_
             in_bin = elig[(elig["bin_lo"] >= lo) & (elig["bin_hi"] <= hi)]
             for metric, col in (("primary", "crashes_per_km"), ("injury_fatal", "injury_fatal_per_km")):
                 vals = in_bin[col].dropna().to_numpy(dtype=float)
-                q = np.quantile(vals, np.linspace(0, 1, 101)).round(4).tolist() if len(vals) else []
+                q = np.quantile(vals, np.linspace(0, 1, 101)).round(4).tolist() if len(vals) >= score.MIN_REFERENCE_ROUTES else []
                 rows.append({"mode": mode, "bin": bin_label(lo, hi), "bin_lo": lo, "bin_hi": hi,
                              "source_bins": ",".join(sources), "merged": len(sources) > 1, "metric": metric,
                              "n_eligible": int(len(vals)), "n_routes_mode": int(len(g)),
+                             "comparison_available": bool(len(vals) >= score.MIN_REFERENCE_ROUTES),
+                             "min_reference_routes": score.MIN_REFERENCE_ROUTES,
                              "target_per_mode": target_per_mode,
+                             "scoring_policy": score.route_types.POLICY_VERSION,
+                             "matching_context": str(g.matching_context.iloc[0]) if len(g) and "matching_context" in g else "none",
                              "provisional": bool(len(g) < target_per_mode or len(vals) < min_n),
                              "quantiles": q})
     return pd.DataFrame(rows)
@@ -346,7 +355,10 @@ def publish(paths=(PERCENTILES_PATH, ROUTES_PATH), size_limit_mb: float = 50.0) 
         entry = {"path": f"data/published/{src.name}", "source_path": f"data/processed/{src.name}",
                  "source_manifest": "data/reports/reference_routes_report.md", "bytes": size, "rows": rows,
                  "sha256": hashlib.sha256(dst.read_bytes()).hexdigest(),
-                 "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "phase": "4"}
+                 "published_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "phase": "4",
+                 "scoring_policy": score.route_types.POLICY_VERSION,
+                 "source_sha256": {name: hashlib.sha256((config.ROOT / "src/crashcommute" / name).read_bytes()).hexdigest()
+                                   for name in ("score.py", "route_types.py", "reference.py", "routing.py", "footway_links.py", "sidewalk_audit.py")}}
         man["files"] = [f for f in man["files"] if f["path"] != entry["path"]] + [entry]
         done.append(entry)
     man_path.write_text(json.dumps(man, indent=2) + "\n")
@@ -450,7 +462,8 @@ def rescore(row, layers=None) -> dict:
     from shapely.geometry import mapping
 
     geom = gpd.GeoSeries([row.geometry], crs=config.CRS_ANALYSIS).to_crs(config.CRS_LATLON).iloc[0]
-    return score.to_dict(score.score_line(mapping(geom), row.mode, layers or score.get_layers()))
+    return score.to_dict(score.score_line(mapping(geom), row.mode, layers or score.get_layers(),
+                      waytypes=json.loads(getattr(row, "waytypes_json", "null") or "null")))
 
 
 def extremes(ref: pd.DataFrame, n: int = 5) -> pd.DataFrame:

@@ -57,6 +57,7 @@ class Route:
     distance_km: float
     duration_min: float | None
     from_cache: bool
+    waytypes: list | None = None  # original geometry index intervals
 
 
 class _Throttle:
@@ -98,7 +99,7 @@ def _record_quota(resp) -> None:
 def cache_key(profile: str, origin: tuple[float, float], dest: tuple[float, float], alternatives: bool) -> str:
     o = f"{origin[0]:.5f},{origin[1]:.5f}"
     d = f"{dest[0]:.5f},{dest[1]:.5f}"
-    return f"{profile}|{o}|{d}|alt={int(bool(alternatives))}"
+    return f"{profile}|{o}|{d}|alt={int(bool(alternatives))}|extras=waytype-v1"
 
 
 def cache_path(key: str, cache_dir: Path | None = None) -> Path:
@@ -114,7 +115,8 @@ def _parse(data: dict, profile: str, from_cache: bool) -> list[Route]:
         routes.append(Route(route_index=i, profile=profile, geometry=f["geometry"],
                             distance_km=float(summ.get("distance", 0.0)) / 1000,
                             duration_min=(float(summ["duration"]) / 60) if "duration" in summ else None,
-                            from_cache=from_cache))
+                            from_cache=from_cache,
+                            waytypes=(f.get("properties", {}).get("extras", {}).get("waytype", {}).get("values"))))
     return routes
 
 
@@ -153,7 +155,7 @@ def get_routes(origin_lonlat, dest_lonlat, mode: str, alternatives: bool = True,
     if not api_key:
         raise RoutingError("missing_api_key", "Routing is not configured (missing OpenRouteService key).",
                            detail="Set ORS_API_KEY in .env")
-    body = {"coordinates": [list(origin), list(dest)], "instructions": False}
+    body = {"coordinates": [list(origin), list(dest)], "instructions": False, "extra_info": ["waytype"]}
     if alternatives:
         body["alternative_routes"] = dict(ALTERNATIVES)
     headers = {"Authorization": api_key, "Content-Type": "application/json",

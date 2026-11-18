@@ -235,3 +235,17 @@ def test_geocode_tuple_uses_reverse_label():
     sess = FakeSession([FakeResponse(200, {"features": [rev_feature("5 UNION SQUARE, New York, NY, USA", 0.01)]})])
     r = geocode.geocode((-73.9917, 40.7357), session=sess)
     assert r.label == "5 UNION SQUARE, New York, NY, USA" and r.source == "coordinates"
+
+
+def test_waytype_metadata_and_capability_cache():
+    payload=ors_payload(2)
+    payload['features'][0]['properties']['extras']={'waytype':{'values':[[0,1,6]]}}
+    payload['features'][1]['properties']['extras']={'waytype':{'values':[[0,1,3]]}}
+    sess=FakeSession([FakeResponse(200,payload)])
+    routes=routing.get_routes((-73.99,40.73),(-73.98,40.74),'bike',api_key='SECRET',session=sess)
+    assert sess.calls[0][2]['json']['extra_info']==['waytype']
+    assert routes[0].waytypes==[[0,1,6]] and routes[1].waytypes==[[0,1,3]]
+    key=routing.cache_key(routing.PROFILES['bike'],(-73.99,40.73),(-73.98,40.74),True)
+    assert key.endswith('|extras=waytype-v1')
+    cached=routing.get_routes((-73.99,40.73),(-73.98,40.74),'bike',session=FakeSession([]))
+    assert cached[0].from_cache and cached[0].waytypes==[[0,1,6]]
