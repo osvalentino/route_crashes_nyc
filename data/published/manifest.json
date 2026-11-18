@@ -74,6 +74,26 @@
       "bytes": 8328294,
       "rows": 478,
       "sha256": "415ac81d876ac052ae57d8002d84b9f1bfb44f9eaae1e9407f9b8479232d1324"
+    },
+    {
+      "path": "data/published/reference_percentiles.parquet",
+      "source_path": "data/processed/reference_percentiles.parquet",
+      "source_manifest": "data/reports/reference_routes_report.md",
+      "bytes": 11380,
+      "rows": 6,
+      "sha256": "32cb0404fee54528bffb6971261dd5de82aaf0d812b42d49e8326b57fddf7ea2",
+      "published_at": "2026-11-18T04:59:33+00:00",
+      "phase": "4"
+    },
+    {
+      "path": "data/published/reference_routes.parquet",
+      "source_path": "data/processed/reference_routes.parquet",
+      "source_manifest": "data/reports/reference_routes_report.md",
+      "bytes": 504486,
+      "rows": 150,
+      "sha256": "e3543b773e7d53eaf11f599d7a359aaced659a4c8fbbdfe3d8541c80a3436755",
+      "published_at": "2026-11-18T04:59:33+00:00",
+      "phase": "4"
     }
   ]
 }

@@ -277,7 +277,11 @@ plain JSON-serializable `dict` that validates with `score.from_dict()`. Errors a
 | `matched.segment_ids`, `intersection_ids` | int lists | IDs in `data/published/segments.parquet` / `intersections.parquet` (this OSM build only) |
 | `matched.corridors[]` | list | `corridor`, `route_km`, `carriageways`, `status`, `rate_per_km_year`, `expected_crashes` |
 | `low_data`, `low_data_reasons` | bool, list | See rule below |
-| `percentile`, `percentile_bin` | null | **Null until Phase 4** (reference-route percentiles via `percentile_of(value, mode, length_km)`) |
+| `percentile`, `percentile_bin` | float or null, str or null | Mid-rank percentile (0–100) of `crashes_per_km` among eligible reference routes of the same mode and length bin, and that bin's label (merged bins span several, e.g. `"0.5-5 km"`). Null unless the route is eligible (see Phase 4) |
+| `percentile_injury_fatal` | float or null | Same for `injury_fatal_per_km` |
+| `percentile_reference_n` | int or null | Eligible reference routes in that bin |
+| `percentile_provisional` | bool or null | True while the reference sample is below target or the bin has < 50 eligible routes |
+| `crash_points` | null | Individual crashes on the route; **null until crash-level data is published** (see below) |
 | `data_notes` | list of str | Plain-language caveats the app should display |
 
 ### Scoring rules (`score_line(route_geometry, mode)`)
@@ -323,8 +327,10 @@ One function scores every route (user routes now, Phase 4 reference routes later
    route's surface-street pieces (hotspots are built from surface-street crashes only, so a
    route on an elevated expressway does not pick up clusters beneath it). Hotspot member
    elements are not published, so element-sharing is not used.
-7. **low_data** is true when `coverage_share < 0.5` (reason given). Phase 4 adds a minimum
-   crash-count rule; until then the count-based rule and percentiles stay null/absent.
+7. **low_data** is true when `coverage_share < 0.5` **or** fewer than **5** primary-mode crashes were
+   recorded on the covered part (`score.LOW_DATA_MIN_CRASHES`, Phase 4), each with a reason string.
+   Low-data routes still return their full crash record; only the percentile is withheld, with the
+   note "This route can't be fairly compared with other routes, but the crashes recorded on it are shown."
 8. **People** on surface streets are the element totals for all crashes; on limited-access
    corridors they are the corridor's `drive_all` people per road-edge km × km × carriageways.
 9. **Units:** all crash and people counts are 2021–2025 totals (5 years); `*_per_km_year` divides by 5.
@@ -404,3 +410,31 @@ checksum is in `data/reports/phase2a_manifest.json`) to `data/published/`, at le
 (null when `time_unknown`), `severity`, `persons_injured`/`killed` and the modes it counts for.
 Limited-access crashes without coordinates can't be drawn; they would be reported as a count in
 `data_notes`.
+
+
+## Phase 4 — reference routes and percentiles
+
+Owner: Osvaldo. Code: `src/crashcommute/reference.py` (sampling, scoring, tables, publishing),
+`score.percentile_of`, notebook `06_reference_routes.ipynb`, report `data/reports/reference_routes_report.md`.
+
+- **Sampling:** random intersections from `data/published/intersections.parquet` (excluding nodes that
+  touch only limited-access roads), seed 5500. Each attempt aims at the least-filled mode and length bin
+  (destination at straight-line distance = uniform bin length / 1.3, ±15%), requests the **ORS primary
+  route** (`alternatives=False`, cached) and bins it by actual ORS length. Unroutable pairs go to a negative
+  cache (`data/raw/reference_failures.json`); routes outside all bins are discarded. Re-running replays
+  from the caches and only requests new pairs: `python -m crashcommute.reference --max-requests N`.
+  It stops at the request budget, when ORS reports ≤ 25 requests left today, or at the target.
+- **Length bins (ORS km):** walk 0.5–1, 1–2, 2–3, 3–5; bike 1–3, 3–5, 5–8, 8–12, 12–20; drive 2–5, 5–10,
+  10–15, 15–25, 25–40. **Target: 200 routes per mode** (ORS key: 200 requests/day).
+- **Eligibility:** `coverage_share >= 0.5` and not `low_data` (which includes the 5-crash rule). Reference
+  distributions use eligible reference routes only.
+- **Bin merging:** while a bin has < 50 eligible routes, merge the bin with the fewest eligible routes into
+  its adjacent bin with fewer eligible routes (ties: the shorter one). With ~50 routes per mode (Nov 18)
+  every mode collapses to one bin.
+- **Percentile:** mid-rank against the bin's 101 stored quantiles (`100 × (n_below + n_equal/2) / 101`),
+  so ties (e.g. many zero values) count half.
+
+| File in `data/published/` | Key | Contents |
+| --- | --- | --- |
+| `reference_percentiles.parquet` | `(mode, bin, metric)` | `bin_lo`, `bin_hi`, `source_bins`, `merged`, `metric` (`primary` = crashes per covered km, `injury_fatal`), `n_eligible`, `n_routes_mode`, `target_per_mode`, `provisional`, `quantiles` (101 floats, 0..100%) |
+| `reference_routes.parquet` | `route_id` | Every reference route: mode, bin, origin/destination node IDs and lon/lat, ORS `length_km`/`duration_min`, geometry (EPSG:32618), `coverage_share`, per-km metrics, crash/people counts, `low_data` + reasons, `eligible`, matched counts, hotspot IDs, corridor uses (JSON), `cache_key` |

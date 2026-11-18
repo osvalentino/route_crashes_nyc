@@ -436,6 +436,27 @@ def write_report(parts: dict) -> Path:
         "",
         _md(parts["places"]),
         "",
+        "## Findings and caveats",
+        "",
+        *[f"- {x}" for x in parts.get("findings", [])],
+        "",
     ]
     REPORT_PATH.write_text("\n".join(lines))
     return REPORT_PATH
+
+
+def rescore(row, layers=None) -> dict:
+    """Re-score one stored reference route (for maps): GeoJSON EPSG:4326 -> score_line dict."""
+    from shapely.geometry import mapping
+
+    geom = gpd.GeoSeries([row.geometry], crs=config.CRS_ANALYSIS).to_crs(config.CRS_LATLON).iloc[0]
+    return score.to_dict(score.score_line(mapping(geom), row.mode, layers or score.get_layers()))
+
+
+def extremes(ref: pd.DataFrame, n: int = 5) -> pd.DataFrame:
+    """n highest and n lowest crashes_per_km among eligible routes per mode."""
+    parts = []
+    for mode, g in ref[ref["eligible"].astype(bool)].groupby("mode"):
+        g = g.sort_values("crashes_per_km")
+        parts += [g.tail(n).assign(rank_group="highest"), g.head(n).assign(rank_group="lowest")]
+    return pd.concat(parts)

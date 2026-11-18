@@ -36,6 +36,7 @@ class Case:
     destination: object
     expect: str
     fallback: dict | None = None      # how to hand-build a geometry if ORS is unavailable
+    geometry_only: bool = False       # always use the hand-built geometry (live route impossible)
 
 
 CASES = [
@@ -64,7 +65,7 @@ CASES = [
          (-73.99700, 40.76000), (-74.00150, 40.76200),
          "Port Authority note; tunnel not covered. A live route through the tunnel ends in NJ, "
          "which score_route rejects as outside NYC, so this case is checked on the tunnel's NYC section.",
-         {"corridor": "LINCOLN TUNNEL", "near": (-74.0010, 40.7590), "length_m": 1500}),
+         {"corridor": "LINCOLN TUNNEL", "near": (-74.0010, 40.7590), "length_m": 1500}, geometry_only=True),
     Case("si_to_manhattan", "Walk from Staten Island to Manhattan", "walk",
          "Saint George Ferry Terminal, Staten Island", "Battery Park",
          "unroutable error (no walking route across the harbor)", None),
@@ -125,7 +126,7 @@ def run_cases(cases=CASES, layers: score.Layers | None = None, segments: gpd.Geo
     out = []
     for case in cases:
         res = None
-        if use_ors:
+        if use_ors and not case.geometry_only:
             t = time.perf_counter()
             res = score.score_route(case.origin, case.destination, case.mode, alternatives=True, layers=L)
             dt = time.perf_counter() - t
@@ -142,9 +143,11 @@ def run_cases(cases=CASES, layers: score.Layers | None = None, segments: gpd.Geo
         geom = _fallback_geometry(case, segs)
         t = time.perf_counter()
         rs = score.score_line(geom, case.mode, L)
+        score._fill_percentiles(rs, case.mode)
         dt = time.perf_counter() - t
-        out.append(CaseResult(case, "fallback: hand-built geometry", res, score.to_dict(rs), seconds=dt,
-                              error=(res or {}).get("error")))
+        path = ("hand-built geometry (a live route through the tunnel ends in NJ)" if case.geometry_only
+                else "fallback: hand-built geometry")
+        out.append(CaseResult(case, path, res, score.to_dict(rs), seconds=dt, error=(res or {}).get("error")))
     return out
 
 
@@ -165,7 +168,10 @@ def results_table(results: list[CaseResult]) -> pd.DataFrame:
             "corridors": "; ".join(f"{c['corridor']} ({c['status']}, x{c['carriageways']})" for c in corr) or "",
             "hotspots": ", ".join(h["hotspot_id"] for h in rt.get("hotspots", [])) if rt else "",
             "low_data": rt.get("low_data") if rt else None,
-            "error": (r.error or {}).get("code") if (r.error and r.path != "fallback: hand-built geometry") else "",
+            "percentile": rt.get("percentile") if rt else None,
+            "pct_injury_fatal": rt.get("percentile_injury_fatal") if rt else None,
+            "pct_bin": rt.get("percentile_bin") if rt else None,
+            "error": (r.error or {}).get("code") if (r.error and r.path == "score_route (ORS)") else "",
             "ms": round(1000 * r.seconds, 1) if r.seconds is not None else None,
             "expect": r.case.expect,
         })
@@ -190,10 +196,15 @@ def time_score_line(results: list[CaseResult], layers: score.Layers | None = Non
 
 
 def plot_case(ax, r: CaseResult, layers: score.Layers, pad_m: float = 250) -> None:
+    """Map one sanity case (see plot_route)."""
+    plot_route(ax, r.route, f"{r.case.title}\ncoverage {r.route['coverage']['coverage_share']:.0%} · {r.path}",
+               layers, pad_m)
+
+
+def plot_route(ax, rt: dict, title: str, layers: score.Layers, pad_m: float = 250) -> None:
     """Route (ink), matched segments (blue), intersections (orange), hotspots (aqua), corridor pieces (yellow)."""
     from .viz import INK, INK2, S1, S2, S3, S4, SURFACE, map_axes
 
-    rt = r.route
     line_ll = score._as_lonlat_line(rt["geometry"])
     line = shapely.transform(line_ll, lambda xy: np.column_stack(_TO_UTM.transform(xy[:, 0], xy[:, 1])))
     minx, miny, maxx, maxy = line.buffer(pad_m).bounds
@@ -222,8 +233,7 @@ def plot_case(ax, r: CaseResult, layers: score.Layers, pad_m: float = 250) -> No
             la_used.plot(ax=ax, color=S4, lw=3, zorder=3)
     ax.set_xlim(minx, maxx); ax.set_ylim(miny, maxy)
     map_axes(ax)
-    cov = rt["coverage"]["coverage_share"]
-    ax.set_title(f"{r.case.title}\ncoverage {cov:.0%} · {r.path}", loc="left", fontsize=9.5, color=INK)
+    ax.set_title(title, loc="left", fontsize=9, color=INK)
 
 
 # --------------------------------------------------------------------------- #
