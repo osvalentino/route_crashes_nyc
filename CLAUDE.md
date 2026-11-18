@@ -111,7 +111,7 @@ flowchart LR
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (`score.score_route_stub`); full scorer in progress; percentiles after 4.*
+- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS routing still to verify (key rejected in the cloud session); percentiles after 4.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
@@ -413,3 +413,30 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Generated an actual OSM-network illustration and small local hotspot/corridor JSON exports from the matching published Parquets. Verified all nine published checksums; the derived snapshot records input and asset hashes. No analytical datasets or scoring interfaces changed.
 - Added name/ID search, stability filtering, hotspot selection/zoom and mode-switching corridor comparisons. Counts and limitations follow Phase 2a/2b/3; no synthetic score, percentile or live-route result is presented. The app page makes the development status explicit.
 - Rendered all five pages with Quarto 1.8.25 and inspected desktop/mobile screenshots using local Chrome. Added an artifact-only GitHub build workflow and preview/regeneration instructions. This implementation does not deploy, commit or push; full citywide mode/year exploration and validated preset commutes remain later integration work.
+
+### Phase 5 part 1: score_route — 2026-11-18 — Osvaldo
+- Stub merged Nov 16 (PR #6). Built `geocode.py` (NYC GeoSearch v2 search/autocomplete, disk+memory
+  cache), `routing.py` (ORS directions, `Authorization` header, cache in `data/raw/ors_cache/`,
+  40/min throttle, backoff, structured errors), `score.score_line()` (the only route scorer) and
+  `score.score_route()` with the `percentile_of()` hook (returns None until Phase 4), plus
+  `sanity.py` and `notebooks/05_score_route.ipynb`. Rules in `docs/interfaces.md`.
+- Matching refinement beyond the decisions: route pieces are first classified by the nearest element
+  (surface / limited-access / off-street); surface segments, intersections and hotspots are matched
+  only against the surface pieces, so routes on elevated expressways don't pick up the streets or
+  hotspots beneath them.
+- GeoSearch cannot geocode intersections ("Chambers St & West St" returned a park on W 87th St with
+  0.8 confidence); intersection-style queries are now rejected with a clear message. Outside-NYC =
+  bbox + within 500 m of the street network, so NJ destinations (e.g. via Lincoln Tunnel) are rejected.
+- Live ORS: the key was saved as a cloud network secret for api.openrouteservice.org, but ORS
+  returned 403 "Access to this API has been disallowed" on 3 test requests (likely the secret
+  form's forced `Bearer ` prefix; ORS expects the raw key). So the six sanity cases ran on
+  hand-built geometries (labelled in the notebook) and the Staten Island → Manhattan unroutable
+  case and ORS alternatives per profile are **not yet verified**. 3 live ORS requests used.
+- Fallback sanity results (walk crashes/km unless noted): Queens Blvd 33.3 vs parallel 47th Ave
+  20.0 (750 m each); Hudson River Greenway bike coverage 3% → low_data; BQE drive 246.7 all
+  crashes/km (rate 24.67 × 2 carriageways); Brooklyn Bridge walk 2.25/km via bridge rate ×2;
+  Lincoln Tunnel drive → Port Authority, 0% covered. score_line: 3–32 ms per route after a
+  ~1 s layer load. Tests: 279 passing, no live API calls.
+- A test bug briefly wrote fake routes into the real `data/raw/ors_cache/` (default argument bound at
+  import); fixed and the polluted cache deleted.
+

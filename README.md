@@ -147,3 +147,18 @@ The build uses committed lightweight map/data assets and needs no API keys.
 Planned Pages URL: <https://osvalentino.github.io/route_crashes_nyc/> (not yet deployed).
 The GitHub workflow builds a downloadable review artifact; live deployment and the
 real Panel route app remain separate steps.
+
+### Phase 5: route scoring (`score_route`)
+
+```python
+from crashcommute import score
+score.score_route_stub("Union Square", "Times Square", "walk")      # fixed example, no network
+score.score_route("350 5th Ave", "Battery Park", "walk")             # GeoSearch + OpenRouteService + scoring
+score.score_line({"type": "LineString", "coordinates": [[-73.99, 40.73], [-73.98, 40.74]]}, "bike")
+```
+
+Inputs are read only from `data/published/`. `score_route` needs `ORS_API_KEY` in `.env`
+(sent in the `Authorization` header); GeoSearch needs no key. Errors are returned as
+`{"status": "error", "error": {...}}`. Schema and scoring rules: [interfaces](docs/interfaces.md);
+validation: [notebook 05](notebooks/05_score_route.ipynb). Counts are recorded crashes, not risk.
+
