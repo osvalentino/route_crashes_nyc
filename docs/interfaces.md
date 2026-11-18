@@ -320,6 +320,43 @@ One function scores every route (user routes now, Phase 4 reference routes later
    least **20** crashes; an hour needs at least **3** crashes to be ranked; top 3 by count,
    ties broken by the earlier hour.
 6. **Hotspots.** A Phase 3 hotspot is on the route if its footprint is within **25 m** of the
-   route line. (Hotspot member elements are not published, so element-sharing is not used.)
+   route's surface-street pieces (hotspots are built from surface-street crashes only, so a
+   route on an elevated expressway does not pick up clusters beneath it). Hotspot member
+   elements are not published, so element-sharing is not used.
 7. **low_data** is true when `coverage_share < 0.5` (reason given). Phase 4 adds a minimum
    crash-count rule; until then the count-based rule and percentiles stay null/absent.
+8. **People** on surface streets are the element totals for all crashes; on limited-access
+   corridors they are the corridor's `drive_all` people per road-edge km × km × carriageways.
+9. **Units:** all crash and people counts are 2021–2025 totals (5 years); `*_per_km_year` divides by 5.
+
+### Geocoding, routing and errors (`geocode.py`, `routing.py`)
+
+- **GeoSearch** (`https://geosearch.planninglabs.nyc/v2/search` and `/v2/autocomplete`, no key):
+  the best match's `label`, lon/lat and `confidence` are returned and cached in
+  `data/raw/geosearch_cache/`. `(lon, lat)` tuples skip geocoding.
+  - **GeoSearch cannot geocode intersections.** "Chambers St & West St" returns an unrelated venue
+    (a park on W 87th St) with the same 0.8 confidence as good matches. Queries that look like
+    "street & street" (also "and", "/", " at ") are rejected with `no_geocode_match` and a message
+    asking for an address or place name. Confidence does not separate good from bad matches,
+    so the app should always show the matched `label` back to the user.
+- **Outside NYC:** the coarse NYC bounding box first, then the point must lie within
+  **500 m** of the published street network (rejects Hoboken/Jersey City across the Hudson).
+  Consequence: a route whose destination is in NJ (e.g. through the Lincoln Tunnel) is rejected.
+- **ORS directions:** `POST https://api.openrouteservice.org/v2/directions/{profile}/geojson`,
+  profiles `foot-walking`, `cycling-regular`, `driving-car`; key `ORS_API_KEY` sent only in the
+  `Authorization` header (never in a URL, log or error). Alternatives are requested for every
+  profile with `alternative_routes = {target_count: 3, share_factor: 0.6, weight_factor: 1.4}`
+  (up to 2 alternatives); **which profiles actually return alternatives has not been verified
+  live yet** (see the Phase log). Responses are cached in `data/raw/ors_cache/<profile>/` keyed by
+  profile, coordinates rounded to 5 decimals and the alternatives flag; cached routes are never
+  re-requested. Throttle: 40 requests/minute (free plan); 429/5xx/network errors retried with
+  backoff. ORS codes 2004/2009/2010 → `unroutable`; 401/403 → `missing_api_key` (or
+  `ors_quota_exhausted` when the message mentions a quota); persistent 429 → `ors_quota_exhausted`.
+- **Phase 4 reuse:** call `routing.get_routes(...)` for reference routes and
+  `score.score_line(geometry, mode)` to score them; fill `percentile_of(value, mode, length_km)`.
+
+### Validation
+
+`notebooks/05_score_route.ipynb` runs the sanity cases in `crashcommute.sanity`. Each case uses
+`score_route` when ORS is usable; otherwise it scores a hand-built geometry along the same road
+(from the published segments) with `score_line`, and its `path` column says so.

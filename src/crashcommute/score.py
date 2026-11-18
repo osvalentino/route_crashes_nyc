@@ -309,3 +309,494 @@ def score_route_stub(origin=None, destination=None, mode: str = "walk", alternat
     data["is_stub"] = True
     from_dict(data)  # validate before handing it out
     return data
+
+
+# --------------------------------------------------------------------------- #
+# score_line: the ONE route-scoring function
+# --------------------------------------------------------------------------- #
+import functools  # noqa: E402
+
+import geopandas as gpd  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import shapely  # noqa: E402
+from shapely.geometry import LineString, MultiLineString, mapping, shape  # noqa: E402
+
+LAYERS_DIR = config.PUBLISHED_DIR  # the single data-directory constant for Phase 5 inputs
+
+PIECE_M = 10.0                 # route pieces are at most this long
+MATCH_M = 20.0                 # buffer / nearest-element distance
+SEGMENT_SHARE = 0.5            # a surface segment needs >= 50% of its length in the buffer
+HOTSPOT_M = 25.0
+YEARS = 5                      # 2021-2025
+LOW_DATA_COVERAGE = 0.5
+WORST_HOURS_MIN_TOTAL = 20
+WORST_HOURS_MIN_HOUR = 3
+WORST_HOURS_RULE = (f"rank hours with >= {WORST_HOURS_MIN_HOUR} crashes; needs >= {WORST_HOURS_MIN_TOTAL} "
+                    "crashes in the profile; ties broken by earlier hour")
+PORT_AUTHORITY = frozenset({
+    "LINCOLN TUNNEL", "HOLLAND TUNNEL", "GEORGE WASHINGTON BRIDGE",
+    "GOETHALS BRIDGE", "OUTERBRIDGE CROSSING", "BAYONNE BRIDGE",
+})
+MODE_COLS = {  # mode -> (total, injury, fatal) columns in the element aggregates
+    "walk": ("walk", "walk_injury", "walk_fatal"),
+    "bike": ("bike", "bike_injury", "bike_fatal"),
+    "drive": ("drive_all", "drive_injury", "drive_fatal"),
+}
+HOURLY_MODE = {"walk": "walk", "bike": "bike", "drive": "drive_all"}
+RATE_MODE = {"walk": "walk", "bike": "bike", "drive": "drive_all"}
+PEOPLE = ["ped_injured", "ped_killed", "cyc_injured", "cyc_killed",
+          "mot_injured", "mot_killed", "persons_injured", "persons_killed"]
+NOT_COVERED_REASONS = ("off_street", "no_usable_rate", "port_authority", "expressway_not_scored_for_mode")
+BASE_NOTE = ("Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded "
+             "crashes were along this route, not your personal risk.")
+
+
+def _truthy(v) -> bool:
+    if isinstance(v, (list, tuple, np.ndarray)):
+        return any(_truthy(x) for x in v)
+    return str(v).strip().lower() in ("true", "yes", "1", "-1", "reverse")
+
+
+@dataclass
+class Layers:
+    surface: gpd.GeoDataFrame        # non-limited-access segments with crash aggregates
+    la: gpd.GeoDataFrame             # limited-access segments: corridor, kind, carriageways
+    nodes: gpd.GeoDataFrame          # intersections with aggregates (excluding all-limited-access nodes)
+    hourly: dict                     # (element_type, mode) -> DataFrame[id x 24]
+    rates: dict                      # corridor -> {mode: row dict}
+    hotspots: gpd.GeoDataFrame
+    data_version: dict
+
+
+def load_layers(layers_dir: Path | None = None) -> Layers:
+    """Read the published layers once and build spatial indexes."""
+    from . import phase2b, snap
+
+    d = Path(layers_dir) if layers_dir is not None else LAYERS_DIR
+    seg = gpd.read_parquet(d / "segments_crashes.parquet")
+    nodes = gpd.read_parquet(d / "intersections_crashes.parquet")
+    hourly = pd.read_parquet(d / "hourly_crashes.parquet")
+    rates = pd.read_parquet(d / "limited_access_rates.parquet")
+    hot = gpd.read_parquet(d / "hotspots.parquet")
+    return build_layers(seg, nodes, hourly, rates, hot, d, kinds={n: k for n, k, _ in snap.LIMITED_ACCESS_ROADS},
+                        canonical=phase2b.canonical)
+
+
+def build_layers(seg, nodes, hourly, rates, hot, layers_dir=None, kinds=None, canonical=None) -> Layers:
+    """Assemble :class:`Layers` from in-memory tables (also used by tests)."""
+    kinds = kinds or {}
+    canonical = canonical or (lambda x: x)
+    count_cols = sorted({c for cols in MODE_COLS.values() for c in cols} | set(PEOPLE))
+    seg = seg.copy()
+    la_mask = seg["is_limited_access"].astype(bool)
+    surface = seg.loc[~la_mask].copy()
+    surface[count_cols] = surface[count_cols].astype("float64").fillna(0.0)
+    la = seg.loc[la_mask, ["segment_id", "la_corridor", "length_m", "geometry"]
+                 + (["oneway_list"] if "oneway_list" in seg else [])].copy()
+    la["corridor"] = la["la_corridor"].map(lambda c: canonical(c) if isinstance(c, str) else None)
+    la["kind"] = la["corridor"].map(lambda c: kinds.get(c) if c else None)
+    la["carriageways"] = (la["oneway_list"].map(_truthy) if "oneway_list" in la else False).map({True: 2, False: 1})
+    nodes = nodes.loc[~nodes["all_limited_access"].astype(bool)].copy()
+    nodes[count_cols] = nodes[count_cols].astype("float64").fillna(0.0)
+    hourly_idx = {}
+    for (etype, mode), g in hourly.groupby(["element_type", "mode"]):
+        hourly_idx[(etype, mode)] = g.pivot_table(index="element_id", columns="hour", values="count",
+                                                  aggfunc="sum", fill_value=0).reindex(columns=range(24), fill_value=0)
+    rate_map: dict = {}
+    for row in rates.to_dict("records"):
+        rate_map.setdefault(row["la_corridor"], {})[row["mode"]] = row
+    for g in (surface, la, nodes, hot):
+        g.sindex  # build spatial indexes now
+    version = {"crash_years": "2021-2025"}
+    try:
+        man = json.loads((Path(layers_dir) / "manifest.json").read_text()) if layers_dir else {}
+        version["published_source_commit"] = man.get("source_commit", "")
+        net = json.loads((config.REPORTS_DIR / "phase2a_manifest.json").read_text()).get("network", {})
+        version["osm_downloaded_at"] = net.get("downloaded_at", "")
+    except (OSError, ValueError):
+        pass
+    return Layers(surface=surface, la=la, nodes=nodes, hourly=hourly_idx, rates=rate_map,
+                  hotspots=hot, data_version=version)
+
+
+@functools.lru_cache(maxsize=1)
+def get_layers() -> Layers:
+    return load_layers()
+
+
+_TO_UTM = None
+_TO_LL = None
+
+
+def _transformers():
+    global _TO_UTM, _TO_LL
+    if _TO_UTM is None:
+        from pyproj import Transformer
+        _TO_UTM = Transformer.from_crs(config.CRS_LATLON, config.CRS_ANALYSIS, always_xy=True)
+        _TO_LL = Transformer.from_crs(config.CRS_ANALYSIS, config.CRS_LATLON, always_xy=True)
+    return _TO_UTM, _TO_LL
+
+
+def _as_lonlat_line(route_geometry) -> LineString:
+    if isinstance(route_geometry, dict):
+        geom = shape(route_geometry.get("geometry", route_geometry))
+    elif isinstance(route_geometry, (list, tuple)):
+        geom = LineString(route_geometry)
+    else:
+        geom = route_geometry
+    if geom.geom_type == "MultiLineString":
+        geom = shapely.line_merge(geom)
+        if geom.geom_type == "MultiLineString":
+            geom = LineString([c for part in geom.geoms for c in part.coords])
+    if geom.geom_type != "LineString" or len(geom.coords) < 2:
+        raise ValueError("route_geometry must be a LineString with at least 2 points (lon, lat)")
+    return geom
+
+
+def _nearest(gdf: gpd.GeoDataFrame, pts: np.ndarray, max_dist: float):
+    """(index into gdf or -1, distance or inf) for each point."""
+    idx = np.full(len(pts), -1, dtype=np.int64)
+    dist = np.full(len(pts), np.inf)
+    if len(gdf) == 0 or len(pts) == 0:
+        return idx, dist
+    (pi, gi), d = gdf.sindex.nearest(pts, max_distance=max_dist, return_all=False, return_distance=True)
+    idx[pi] = gi
+    dist[pi] = d
+    return idx, dist
+
+
+def _pieces(line_utm: LineString):
+    dense = shapely.segmentize(line_utm, PIECE_M)
+    xy = np.asarray(dense.coords)[:, :2]
+    a, b = xy[:-1], xy[1:]
+    length = np.hypot(*(b - a).T)
+    keep = length > 1e-6
+    a, b, length = a[keep], b[keep], length[keep]
+    mids = shapely.points((a + b) / 2)
+    return a, b, length, mids
+
+
+def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route_index: int = 0) -> RouteScore:
+    """Score one route line (GeoJSON / shapely / [[lon, lat], ...] in EPSG:4326) for a mode.
+
+    This is the only function that computes route scores (Phase 5 user routes and Phase 4
+    reference routes). Rules: docs/interfaces.md, "Phase 5 ... scoring rules".
+    """
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    L = layers or get_layers()
+    to_utm, _ = _transformers()
+    line_ll = _as_lonlat_line(route_geometry)
+    line = shapely.transform(line_ll, lambda xy: np.column_stack(to_utm.transform(xy[:, 0], xy[:, 1])))
+    route_km = line.length / 1000
+
+    # 1. Classify route pieces by the nearest network element within MATCH_M.
+    a, b, plen, mids = _pieces(line)
+    s_idx, s_d = _nearest(L.surface, mids, MATCH_M)
+    if mode == "drive":
+        la_cand = L.la
+        x_idx, x_d = np.full(len(mids), -1), np.full(len(mids), np.inf)
+    else:  # walk / bike: bridges only (decision 6); expressways tracked separately
+        la_cand = L.la[L.la["kind"].eq("bridge")]
+        expwy = L.la[~L.la["kind"].eq("bridge")]
+        x_idx, x_d = _nearest(expwy, mids, MATCH_M)
+    l_idx, l_d = _nearest(la_cand, mids, MATCH_M)
+    is_la = (l_d <= MATCH_M) & (l_d < s_d)
+    is_surface = ~is_la & (s_d <= MATCH_M)
+    is_expwy = ~is_la & ~is_surface & (x_d <= MATCH_M)
+    is_off = ~is_la & ~is_surface & ~is_expwy
+
+    not_cov = {r: 0.0 for r in NOT_COVERED_REASONS}
+    not_cov["off_street"] = float(plen[is_off].sum() / 1000)
+    not_cov["expressway_not_scored_for_mode"] = float(plen[is_expwy].sum() / 1000)
+    surface_km = float(plen[is_surface].sum() / 1000)
+
+    # 2. Limited-access pieces: corridor rates x km x carriageways x years (decisions 3-6).
+    corridors: list[CorridorUse] = []
+    la_tot = {"total": 0.0, "injury": 0.0, "fatal": 0.0, "all": 0.0}
+    la_people = {p: 0.0 for p in PEOPLE}
+    la_scored_km = 0.0
+    notes: list[str] = [BASE_NOTE]
+    if is_la.any():
+        rows = la_cand.iloc[l_idx[is_la]]
+        piece = pd.DataFrame({"corridor": rows["corridor"].fillna("(unnamed ramp or link)").to_numpy(),
+                              "km": plen[is_la] / 1000, "carr": rows["carriageways"].to_numpy()})
+        piece["km_carr"] = piece["km"] * piece["carr"]
+        for corr, g in piece.groupby("corridor", sort=False):
+            km, km_carr = float(g["km"].sum()), float(g["km_carr"].sum())
+            carr = int(round(km_carr / km)) if km > 0 else 1
+            rate_rows = L.rates.get(corr, {})
+            main = rate_rows.get(RATE_MODE[mode])
+            usable = bool(main and main.get("rate_available"))
+            if corr in PORT_AUTHORITY:
+                status, rate, exp = "port_authority", None, None
+                not_cov["port_authority"] += km
+            elif not usable:
+                status, rate, exp = "no_usable_rate", None, None
+                not_cov["no_usable_rate"] += km
+            else:
+                status = "scored"
+                rate = float(main["crashes_per_road_edge_km_year"])
+                exp = rate * km_carr * YEARS
+                la_scored_km += km
+                la_tot["total"] += exp
+                allrow = rate_rows.get("drive_all")
+                la_tot["all"] += float(allrow["crashes_per_road_edge_km_year"]) * km_carr * YEARS if allrow else exp
+                if mode == "drive":
+                    inj, fat = rate_rows.get("drive_injury"), rate_rows.get("fatal")
+                    la_tot["injury"] += float(inj["crashes_per_road_edge_km_year"]) * km_carr * YEARS if inj else 0.0
+                    la_tot["fatal"] += float(fat["crashes_per_road_edge_km_year"]) * km_carr * YEARS if fat else 0.0
+                else:
+                    la_tot["injury"] += exp
+                if allrow and allrow.get("road_edge_km"):
+                    for p in PEOPLE:
+                        la_people[p] += float(allrow.get(p, 0) or 0) / float(allrow["road_edge_km"]) * km_carr
+            corridors.append(CorridorUse(corridor=corr, route_km=round(km, 3), carriageways=carr, status=status,
+                                         rate_per_km_year=None if rate is None else round(rate, 4),
+                                         expected_crashes=None if exp is None else round(exp, 2)))
+    la_km = float(plen[is_la].sum() / 1000)
+
+    # 3. Surface streets: >= 50% of segment length inside a 20 m buffer of the surface pieces.
+    seg_ids: list[int] = []
+    node_ids: list[int] = []
+    counts = {"total": 0.0, "injury": 0.0, "fatal": 0.0, "all": 0.0}
+    people = dict(la_people)
+    hourly_counts = np.zeros(24, dtype=np.int64)
+    if is_surface.any():
+        surf_lines = MultiLineString([[(x0, y0), (x1, y1)] for (x0, y0), (x1, y1) in zip(a[is_surface], b[is_surface])])
+        buf = surf_lines.buffer(MATCH_M)
+        cand = L.surface.sindex.query(buf, predicate="intersects")
+        if len(cand):
+            sub = L.surface.iloc[cand]
+            inside = shapely.intersection(sub.geometry.values, buf)
+            share = shapely.length(inside) / np.maximum(sub.geometry.length.to_numpy(), 1e-9)
+            msegs = sub[share >= SEGMENT_SHARE]
+        else:
+            msegs = L.surface.iloc[[]]
+        nidx = L.nodes.sindex.query(surf_lines, predicate="dwithin", distance=MATCH_M)
+        mnodes = L.nodes.iloc[np.unique(nidx)] if len(nidx) else L.nodes.iloc[[]]
+        tc, ic, fc = MODE_COLS[mode]
+        for g in (msegs, mnodes):
+            counts["total"] += float(g[tc].sum())
+            counts["injury"] += float(g[ic].sum())
+            counts["fatal"] += float(g[fc].sum())
+            counts["all"] += float(g["drive_all"].sum())
+            for p in PEOPLE:
+                people[p] += float(g[p].sum())
+        seg_ids = sorted(int(x) for x in msegs["segment_id"])
+        node_ids = sorted(int(x) for x in mnodes["node_id"])
+        hm = HOURLY_MODE[mode]
+        for etype, ids in (("segment", seg_ids), ("intersection", node_ids)):
+            tab = L.hourly.get((etype, hm))
+            if tab is not None and ids:
+                hourly_counts += tab.reindex(ids, fill_value=0).to_numpy().sum(axis=0).astype(np.int64)
+
+    # 4. Coverage and metrics (per covered km).
+    covered_km = surface_km + la_scored_km
+    share = min(1.0, covered_km / route_km) if route_km > 0 else 0.0
+    total = counts["total"] + la_tot["total"]
+    injury = counts["injury"] + la_tot["injury"]
+    fatal = counts["fatal"] + la_tot["fatal"]
+    all_cr = counts["all"] + la_tot["all"]
+
+    def per_km(x):
+        return round(x / covered_km, 3) if covered_km > 0 else None
+
+    metrics = Metrics(primary_metric=PRIMARY_METRIC[mode], crashes_per_km=per_km(total),
+                      crashes_per_km_year=round(total / covered_km / YEARS, 3) if covered_km > 0 else None,
+                      injury_fatal_per_km=per_km(injury + fatal),
+                      persons_injured_per_km=per_km(people["persons_injured"]),
+                      persons_killed_per_km=per_km(people["persons_killed"]))
+
+    # 5. Hourly profile and worst hours.
+    hourly_total = int(hourly_counts.sum())
+    worst: list[dict[str, int]] = []
+    if hourly_total >= WORST_HOURS_MIN_TOTAL:
+        order = sorted(range(24), key=lambda h: (-hourly_counts[h], h))
+        worst = [{"hour": int(h), "count": int(hourly_counts[h])} for h in order
+                 if hourly_counts[h] >= WORST_HOURS_MIN_HOUR][:3]
+
+    # 6. Hotspots within 25 m of the route's surface-street pieces. Hotspots are built only from
+    #    surface-street crashes, so a route on an elevated expressway does not pick up the
+    #    clusters on the streets beneath it.
+    hits: list[HotspotHit] = []
+    hidx = (L.hotspots.sindex.query(surf_lines, predicate="dwithin", distance=HOTSPOT_M)
+            if is_surface.any() else [])
+    if len(hidx):
+        hs = L.hotspots.iloc[np.unique(hidx)]
+        dists = shapely.distance(hs.geometry.values, surf_lines)
+        for (_, h), dist in sorted(zip(hs.iterrows(), dists), key=lambda t: (t[1], t[0][1]["hotspot_id"])):
+            hits.append(HotspotHit(hotspot_id=str(h["hotspot_id"]), name=str(h["name"]),
+                                   injury_crashes=int(h["injury_crashes"]), distance_m=round(float(dist), 1),
+                                   parameter_sensitive=bool(h["parameter_sensitive"]),
+                                   diffuse_extent=bool(h["diffuse_extent"]),
+                                   lon=float(h["longitude"]), lat=float(h["latitude"])))
+
+    # 7. low_data and plain-language notes.
+    reasons = []
+    if share < LOW_DATA_COVERAGE:
+        reasons.append(f"Only {share:.0%} of this route has crash data (needs at least {LOW_DATA_COVERAGE:.0%}).")
+    notes += _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km)
+
+    def r3(x):
+        return round(float(x), 3)
+
+    return RouteScore(
+        route_index=route_index, mode=mode, ors_profile=None, distance_km=r3(route_km), duration_min=None,
+        geometry=mapping(line_ll) | {"coordinates": [list(c[:2]) for c in line_ll.coords]},
+        metrics=metrics,
+        crashes=CrashCounts(total=round(total, 2), injury=round(injury, 2), fatal=round(fatal, 2),
+                            all_crashes=round(all_cr, 2)),
+        people=PeopleCounts(**{p: round(people[p], 2) for p in PEOPLE}),
+        coverage=Coverage(route_km=r3(route_km), covered_km=r3(covered_km), coverage_share=round(share, 3),
+                          surface_km=r3(surface_km), limited_access_km=r3(la_km),
+                          not_covered_km={k: r3(v) for k, v in not_cov.items()}),
+        hourly=HourlyProfile(counts=[int(x) for x in hourly_counts], total=hourly_total, worst_hours=worst,
+                             rule=WORST_HOURS_RULE),
+        hotspots=hits,
+        matched=Matched(segment_ids=seg_ids, intersection_ids=node_ids, corridors=corridors),
+        low_data=bool(reasons), low_data_reasons=reasons,
+        percentile=None, percentile_bin=None, data_notes=notes,
+    )
+
+
+def _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km) -> list[str]:
+    out = []
+    if not_cov["off_street"] >= 0.05:
+        out.append(f"{not_cov['off_street']:.2f} km of this route is on paths away from streets (for example greenways "
+                   "or park paths). The data only records crashes involving motor vehicles on streets, so that part "
+                   "is not scored. It is not the same as zero crashes.")
+    pa = [c.corridor.title() for c in corridors if c.status == "port_authority"]
+    if pa:
+        out.append(f"This route uses the {', '.join(pa)}. NYPD records almost none of the crashes there (the Port "
+                   "Authority polices it), so that part is not scored.")
+    if not_cov["no_usable_rate"] >= 0.05:
+        out.append(f"{not_cov['no_usable_rate']:.2f} km is on highway ramps or highway sections without a reliable "
+                   "crash rate, so that part is not scored.")
+    if not_cov["expressway_not_scored_for_mode"] >= 0.05:
+        out.append(f"{not_cov['expressway_not_scored_for_mode']:.2f} km runs beside an expressway with no city street "
+                   "nearby; expressway crashes are not counted for walking or cycling.")
+    scored = [c for c in corridors if c.status == "scored"]
+    if scored:
+        names = ", ".join(sorted({c.corridor.title() for c in scored}))
+        out.append(f"On {names}, crashes are estimated from the road's average recorded crash rate in both directions, "
+                   "because exact crash locations on highways and bridges are often missing.")
+        if mode in ("walk", "bike"):
+            out.append("Bridge estimates for walking and cycling have no injury/fatal split, so they are all counted "
+                       "as injury crashes. Bridge paths may be separated from traffic.")
+    for h in hits:
+        if h.parameter_sensitive:
+            out.append(f"The route passes a cluster of injury crashes ({h.name}). Its shape changes with clustering "
+                       "settings, so treat its boundary as approximate.")
+        if h.diffuse_extent:
+            out.append(f"The {h.name} cluster is spread out (parts are more than 1 km apart).")
+    if hourly_total:
+        out.append("The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the "
+                   "time was unknown.")
+    if la_km > 0:
+        out.append("The hour-of-day profile covers city streets only, not highways or bridges.")
+    if not worst:
+        out.append("Too few crashes to rank the worst hours of the day.")
+    if mode == "bike":
+        out.append("Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.")
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# score_route: geocode -> route -> score_line -> schema
+# --------------------------------------------------------------------------- #
+NETWORK_PROXIMITY_M = 500  # a place farther than this from the street network is "outside NYC"
+
+
+def percentile_of(value, mode: str, length_km: float):
+    """Percentile of ``value`` among Phase 4 reference routes of similar length.
+
+    Phase 4 hook: returns None until the reference-route percentile tables exist.
+    """
+    return None
+
+
+def _error(code: str, message: str, mode, alternatives, detail=None, origin=None, destination=None,
+           data_version=None) -> dict:
+    from datetime import datetime, timezone
+    res = ScoreResult(schema_version=SCHEMA_VERSION, status="error", error=ErrorInfo(code, message, detail),
+                      query=Query(origin, destination, str(mode), bool(alternatives)), routes=[],
+                      generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      data_version=data_version or {})
+    return to_dict(res)
+
+
+def _place(g) -> Place:
+    return Place(label=g.label, lon=g.lon, lat=g.lat, source=g.source, confidence=g.confidence, borough=g.borough)
+
+
+def _near_network(place: Place, L: Layers) -> bool:
+    to_utm, _ = _transformers()
+    x, y = to_utm.transform(place.lon, place.lat)
+    _, d = _nearest(L.nodes, np.array([shapely.Point(x, y)]), NETWORK_PROXIMITY_M)
+    return bool(np.isfinite(d[0]))
+
+
+def score_route(origin, destination, mode: str, alternatives: bool = True, *, layers: Layers | None = None,
+                geocode_fn=None, routes_fn=None) -> dict:
+    """Geocode, route and score. Returns a JSON-serializable dict in the ScoreResult schema.
+
+    ``origin``/``destination``: text or (lon, lat). Errors are returned as
+    ``{"status": "error", "error": {code, message, detail}, ...}``, never raised:
+    invalid_input, no_geocode_match, outside_nyc, geocoder_unavailable, unroutable,
+    ors_quota_exhausted, ors_unavailable, missing_api_key, internal_error.
+    ``geocode_fn`` / ``routes_fn`` let tests inject fakes.
+    """
+    from datetime import datetime, timezone
+
+    from . import geocode as gc
+    from . import routing as rt
+
+    geocode_fn = geocode_fn or gc.geocode
+    routes_fn = routes_fn or rt.get_routes
+    if mode not in MODES:
+        return _error("invalid_input", f"Mode must be one of: {', '.join(MODES)}.", mode, alternatives)
+    try:
+        L = layers or get_layers()
+    except Exception as exc:  # noqa: BLE001
+        return _error("internal_error", "Crash data could not be loaded.", mode, alternatives,
+                      detail=f"{type(exc).__name__}: {exc}")
+    dv = L.data_version
+    places = []
+    for label, q in (("origin", origin), ("destination", destination)):
+        try:
+            places.append(_place(geocode_fn(q)))
+        except gc.GeocodeError as exc:
+            msg = exc.message if label == "origin" else exc.message.replace("That point", "The destination")
+            return _error(exc.code, f"{label.title()}: {msg}", mode, alternatives, detail=exc.detail, data_version=dv)
+    o, d = places
+    for label, p in (("Origin", o), ("Destination", d)):
+        if not _near_network(p, L):
+            return _error("outside_nyc", f"{label} is not on New York City's street network.", mode, alternatives,
+                          detail=f"lon={p.lon}, lat={p.lat}", origin=o, destination=d, data_version=dv)
+    try:
+        routes = routes_fn((o.lon, o.lat), (d.lon, d.lat), mode, alternatives)
+    except rt.RoutingError as exc:
+        return _error(exc.code, exc.message, mode, alternatives, detail=exc.detail, origin=o, destination=d,
+                      data_version=dv)
+    scored = []
+    try:
+        for r in routes:
+            s = score_line(r.geometry, mode, L, route_index=r.route_index)
+            s.ors_profile = r.profile
+            s.distance_km = round(r.distance_km, 3)
+            s.duration_min = None if r.duration_min is None else round(r.duration_min, 1)
+            s.geometry = r.geometry
+            s.percentile = percentile_of(s.metrics.crashes_per_km, mode, s.distance_km)
+            s.percentile_bin = None
+            scored.append(s)
+    except Exception as exc:  # noqa: BLE001
+        return _error("internal_error", "The route could not be scored.", mode, alternatives,
+                      detail=f"{type(exc).__name__}: {exc}", origin=o, destination=d, data_version=dv)
+    result = ScoreResult(schema_version=SCHEMA_VERSION, status="ok", error=None,
+                         query=Query(o, d, mode, bool(alternatives)), routes=scored,
+                         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), data_version=dv)
+    out = to_dict(result)
+    from_dict(out)
+    return out
