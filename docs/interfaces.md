@@ -346,8 +346,16 @@ One function scores every route (user routes now, Phase 4 reference routes later
   profiles `foot-walking`, `cycling-regular`, `driving-car`; key `ORS_API_KEY` sent only in the
   `Authorization` header (never in a URL, log or error). Alternatives are requested for every
   profile with `alternative_routes = {target_count: 3, share_factor: 0.6, weight_factor: 1.4}`
-  (up to 2 alternatives); **which profiles actually return alternatives has not been verified
-  live yet** (see the Phase log). Responses are cached in `data/raw/ors_cache/<profile>/` keyed by
+  (up to 2 alternatives). **Verified live Nov 18:** all three profiles (`foot-walking`,
+  `cycling-regular`, `driving-car`) return alternatives (3 routes each on test pairs of 1.8,
+  3.8 and ~10 km); walking alternatives can be near-duplicates (all 1.79 km on the test pair).
+- **ORS quota (verified Nov 18):** the project key's response headers report a **daily** limit of
+  200 directions requests (`X-Ratelimit-Limit: 200`), not the 2,000/day of the standard plan.
+  `routing.quota` records the last `limit/remaining/reset` values; a 429 with nothing remaining
+  is reported as `ors_quota_exhausted` immediately.
+- **Ferries:** ORS `foot-walking` routes Staten Island → Manhattan over the Staten Island Ferry
+  (8.8 km, 42 min) instead of returning "unroutable". `score_route` returns it as an ok route
+  with ~1% coverage (8.5 km off-street), flagged `low_data`. Responses are cached in `data/raw/ors_cache/<profile>/` keyed by
   profile, coordinates rounded to 5 decimals and the alternatives flag; cached routes are never
   re-requested. Throttle: 40 requests/minute (free plan); 429/5xx/network errors retried with
   backoff. ORS codes 2004/2009/2010 → `unroutable`; 401/403 → `missing_api_key` (or
@@ -360,3 +368,39 @@ One function scores every route (user routes now, Phase 4 reference routes later
 `notebooks/05_score_route.ipynb` runs the sanity cases in `crashcommute.sanity`. Each case uses
 `score_route` when ORS is usable; otherwise it scores a hand-built geometry along the same road
 (from the published segments) with `score_line`, and its `path` column says so.
+
+### App requirements: choosing origin and destination (Phase 6, recorded Nov 18)
+
+For whoever builds the app:
+
+1. **Type an address or a popular place.** Call `geocode.autocomplete(text)` while the user types
+   (it returns nothing for fewer than 3 characters; throttle keystrokes) and show the suggestions'
+   labels. When a suggestion is picked or the text is submitted, `score_route` geocodes it with
+   `geocode.geocode(text)`. **Always show the matched name back** (`query.origin.label`,
+   `query.destination.label`), because GeoSearch confidence does not separate good from bad matches.
+2. **Or click the map.** Pass the clicked point as a `(lon, lat)` tuple. `score_route` labels it with
+   `geocode.reverse_geocode(lon, lat)` (GeoSearch `/v2/reverse`, cached): the nearest address/place
+   within 250 m, otherwise **"Dropped pin (lat, lon)"**. A failed reverse lookup is never an error.
+3. **Intersections stay refused** ("X St & Y Ave", "and", "/", " at "): GeoSearch cannot resolve them
+   and returns unrelated places, so the user gets the existing `no_geocode_match` message asking for
+   an address or a place name.
+4. Points must be in NYC (bbox, then within 500 m of the street network); otherwise `outside_nyc`.
+
+Popular-place check (GeoSearch search, Nov 18): Barclays Center, Penn Station, Grand Central Terminal,
+Yankee Stadium, Columbia University, JFK Airport, Brooklyn Museum, Flushing Meadows Corona Park and
+St. George Ferry Terminal resolve to the right place. "Central Park" resolves to a point inside the
+park with an odd label ("6601 CENTRAL PARK NEAR CENTRAL PARK W"); its top autocomplete suggestion is
+the zoo's garden. With at least 9/10 correct, no ORS geocoding fallback was added.
+
+### `crash_points` (pending data)
+
+`RouteScore.crash_points` is `null` until a crash-level assignment file is published. To build it,
+publish Phase 2a's `crashes_snapped.parquet` from the same build as the published layers (its
+checksum is in `data/reports/phase2a_manifest.json`) to `data/published/`, at least with:
+`collision_id`, `element_type`, `element_id`, `outcome`, `latitude`, `longitude`, `crash_date`, `hour`,
+`time_unknown`, `severity`, `walk`, `bike`, `bike_vehicle_any`, `drive_injury`, `fatal`,
+`persons_injured`, `persons_killed`, `ped_injured`, `ped_killed`, `cyc_injured`, `cyc_killed`,
+`mot_injured`, `mot_killed`. Each point will then carry `collision_id`, `lon`/`lat`, `date`, `hour`
+(null when `time_unknown`), `severity`, `persons_injured`/`killed` and the modes it counts for.
+Limited-access crashes without coordinates can't be drawn; they would be reported as a count in
+`data_notes`.

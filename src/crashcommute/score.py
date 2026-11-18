@@ -156,9 +156,13 @@ class RouteScore:
     matched: Matched
     low_data: bool
     low_data_reasons: list[str]
-    percentile: Optional[float]     # None until Phase 4 (reference-route percentile, 0-100)
-    percentile_bin: Optional[str]   # None until Phase 4 (length bin label)
+    percentile: Optional[float]     # mid-rank percentile (0-100) of crashes_per_km vs reference routes; None if not eligible
+    percentile_bin: Optional[str]   # reference length bin used, e.g. "1-3 km" (merged bins span several)
     data_notes: list[str]           # plain-language caveats for display
+    percentile_injury_fatal: Optional[float] = None   # same, for injury_fatal_per_km
+    percentile_reference_n: Optional[int] = None      # eligible reference routes in that bin
+    percentile_provisional: Optional[bool] = None     # True while the reference sample is below target
+    crash_points: Optional[list[dict[str, Any]]] = None  # individual crashes (needs crash-level data; None until published)
 
 
 @dataclass
@@ -330,6 +334,7 @@ SEGMENT_SHARE = 0.5            # a surface segment needs >= 50% of its length in
 HOTSPOT_M = 25.0
 YEARS = 5                      # 2021-2025
 LOW_DATA_COVERAGE = 0.5
+LOW_DATA_MIN_CRASHES = 5       # Phase 4: fewer primary-mode crashes than this -> low_data (see interfaces.md)
 WORST_HOURS_MIN_TOTAL = 20
 WORST_HOURS_MIN_HOUR = 3
 WORST_HOURS_RULE = (f"rank hours with >= {WORST_HOURS_MIN_HOUR} crashes; needs >= {WORST_HOURS_MIN_TOTAL} "
@@ -637,6 +642,13 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     reasons = []
     if share < LOW_DATA_COVERAGE:
         reasons.append(f"Only {share:.0%} of this route has crash data (needs at least {LOW_DATA_COVERAGE:.0%}).")
+    if total < LOW_DATA_MIN_CRASHES:
+        what = {"walk": "pedestrian", "bike": "bike", "drive": ""}[mode]
+        reasons.append(f"Only {total:.0f} {what + ' ' if what else ''}crashes were recorded on the covered part "
+                       f"(at least {LOW_DATA_MIN_CRASHES} are needed for a fair comparison).")
+    if reasons:
+        notes.append("This route can't be fairly compared with other routes, but the crashes recorded on it are "
+                     "shown.")
     notes += _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km)
 
     def r3(x):
@@ -709,12 +721,60 @@ def _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km) -> l
 NETWORK_PROXIMITY_M = 500  # a place farther than this from the street network is "outside NYC"
 
 
-def percentile_of(value, mode: str, length_km: float):
-    """Percentile of ``value`` among Phase 4 reference routes of similar length.
+def _percentile_table():
+    """Published reference percentile table (None if not published yet)."""
+    global _PCT_TABLE
+    if _PCT_TABLE is None:
+        path = LAYERS_DIR / "reference_percentiles.parquet"
+        _PCT_TABLE = pd.read_parquet(path) if path.exists() else pd.DataFrame()
+    return _PCT_TABLE
 
-    Phase 4 hook: returns None until the reference-route percentile tables exist.
+
+_PCT_TABLE = None
+
+
+def percentile_row(mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None):
+    """The reference row (merged length bin) for ``mode``/``length_km``/``metric``, or None."""
+    t = _percentile_table() if table is None else table
+    if t is None or t.empty or length_km is None:
+        return None
+    m = t[t["mode"].eq(mode) & t["metric"].eq(metric)]
+    hit = m[(m["bin_lo"] <= length_km) & ((length_km < m["bin_hi"]) | (m["bin_hi"].eq(m["bin_hi"].max())
+                                                                       & (length_km <= m["bin_hi"])))]
+    if hit.empty or int(hit.iloc[0]["n_eligible"]) == 0:
+        return None
+    return hit.iloc[0]
+
+
+def percentile_of(value, mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None):
+    """Mid-rank percentile (0-100) of ``value`` among eligible reference routes of the same mode and
+    length bin (Phase 4). ``metric`` is "primary" (crashes per covered km) or "injury_fatal".
+    Returns None when there is no reference bin for this length or no eligible routes in it.
     """
-    return None
+    from .reference import midrank_percentile
+
+    row = percentile_row(mode, length_km, metric, table)
+    if row is None or value is None:
+        return None
+    return midrank_percentile(float(value), row["quantiles"])
+
+
+def _fill_percentiles(s: "RouteScore", mode: str, table: pd.DataFrame | None = None) -> None:
+    """Fill percentile fields for eligible routes (coverage >= 0.5 and not low_data)."""
+    if s.low_data or s.coverage.coverage_share < LOW_DATA_COVERAGE:
+        return
+    row = percentile_row(mode, s.distance_km, "primary", table)
+    if row is None:
+        s.data_notes.append("No reference routes of this length are available yet, so no percentile is shown.")
+        return
+    s.percentile = percentile_of(s.metrics.crashes_per_km, mode, s.distance_km, "primary", table)
+    s.percentile_injury_fatal = percentile_of(s.metrics.injury_fatal_per_km, mode, s.distance_km, "injury_fatal", table)
+    s.percentile_bin = str(row["bin"])
+    s.percentile_reference_n = int(row["n_eligible"])
+    s.percentile_provisional = bool(row["provisional"])
+    if s.percentile_provisional:
+        s.data_notes.append(f"The percentile is provisional: it compares this route with {int(row['n_eligible'])} "
+                            f"reference {mode} routes of {row['bin']}, and more reference routes are being added.")
 
 
 def _error(code: str, message: str, mode, alternatives, detail=None, origin=None, destination=None,
@@ -788,8 +848,7 @@ def score_route(origin, destination, mode: str, alternatives: bool = True, *, la
             s.distance_km = round(r.distance_km, 3)
             s.duration_min = None if r.duration_min is None else round(r.duration_min, 1)
             s.geometry = r.geometry
-            s.percentile = percentile_of(s.metrics.crashes_per_km, mode, s.distance_km)
-            s.percentile_bin = None
+            _fill_percentiles(s, mode)
             scored.append(s)
     except Exception as exc:  # noqa: BLE001
         return _error("internal_error", "The route could not be scored.", mode, alternatives,

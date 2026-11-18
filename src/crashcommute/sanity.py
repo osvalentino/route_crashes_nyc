@@ -224,3 +224,37 @@ def plot_case(ax, r: CaseResult, layers: score.Layers, pad_m: float = 250) -> No
     map_axes(ax)
     cov = rt["coverage"]["coverage_share"]
     ax.set_title(f"{r.case.title}\ncoverage {cov:.0%} · {r.path}", loc="left", fontsize=9.5, color=INK)
+
+
+# --------------------------------------------------------------------------- #
+# Popular places and map clicks (Phase 4, Step 4)
+# --------------------------------------------------------------------------- #
+# (name, expected lon, expected lat, tolerance km): buildings ~0.4 km, campuses/parks/airports wider.
+POPULAR_PLACES = [
+    ("Barclays Center", -73.9752, 40.6826, 0.4), ("Penn Station", -73.9935, 40.7506, 0.4),
+    ("Grand Central Terminal", -73.9772, 40.7527, 0.4), ("Yankee Stadium", -73.9262, 40.8296, 0.5),
+    ("Columbia University", -73.9626, 40.8075, 0.6), ("JFK Airport", -73.7781, 40.6413, 3.0),
+    ("Central Park", -73.9654, 40.7829, 2.5), ("Brooklyn Museum", -73.9636, 40.6712, 0.4),
+    ("Flushing Meadows Corona Park", -73.8448, 40.7400, 2.0), ("St. George Ferry Terminal", -74.0730, 40.6437, 0.4),
+]
+
+
+def popular_places_table(places=POPULAR_PLACES) -> pd.DataFrame:
+    """GeoSearch search + autocomplete for popular places, judged against expected locations."""
+    from . import geocode
+
+    rows = []
+    for name, lon, lat, tol in places:
+        try:
+            g = geocode.geocode(name)
+            x0, y0 = _TO_UTM.transform(lon, lat)
+            x1, y1 = _TO_UTM.transform(g.lon, g.lat)
+            km = float(np.hypot(x1 - x0, y1 - y0)) / 1000
+            label, glon, glat = g.label, g.lon, g.lat
+        except geocode.GeocodeError as exc:
+            km, label, glon, glat = None, f"error: {exc.code}", None, None
+        sugg = [s.label for s in geocode.autocomplete(name)][:3]
+        rows.append({"place": name, "search_label": label, "lon": glon, "lat": glat,
+                     "km_from_expected": None if km is None else round(km, 2),
+                     "correct": km is not None and km <= tol, "autocomplete_top3": " | ".join(sugg)})
+    return pd.DataFrame(rows)

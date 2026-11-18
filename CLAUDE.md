@@ -37,7 +37,8 @@ main ──┬── valentino (Osvaldo) ──► PR ──► Osvaldo merges �
 ```
 
 - Use only the two persistent working branches: `youni` for Youni and `valentino` for Osvaldo. Keep them current with reviewed work from `main`; do not create phase-specific or task-specific branches. This is Youni's explicit workflow preference, clarified on 2026-11-13.
-- Work only within your owned phases unless the other owner agrees.
+- Ownership is a starting point, not fixed (agreed Nov 18): whoever is free picks up the next
+  task and notes it in the Phase log.
 - Each person uses their own `.env` and API keys (separate OpenRouteService keys).
 
 ### 2. Every work session
@@ -276,6 +277,20 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   7. Off-street portions (greenways, park paths) are "not covered", not "safe": the dataset
      only records motor-vehicle crashes.
   - Phase 5 reads inputs only from `data/published/` (`config.PUBLISHED_DIR`).
+- **Reference routes and percentiles (Phase 4, Nov 18; details in `docs/interfaces.md`):**
+  - Reference routes come from ORS (the same router as user routes), primary route only
+    (`alternatives=False`), cached so each pair is requested once. Target **200 routes per
+    mode** while the ORS key has a 200-requests/day limit (topped up daily; 600 or 1,000 later
+    if the quota allows). Percentile tables are provisional until the target is met.
+  - Percentiles compare a route's primary metric (crashes per covered km for its mode) with
+    reference routes of the same mode and length bin; a second percentile uses injury+fatal
+    crashes per covered km. Mid-rank percentiles (ties count half).
+  - Percentiles are computed only for routes with `coverage_share >= 0.5` that are not
+    `low_data`; the reference distributions use only reference routes meeting the same rule.
+  - Every route always returns its full crash record (counts by severity, people, hourly
+    profile, hotspots, crash points when available) regardless of coverage or `low_data`.
+    Only the percentile comparison is withheld, with a data note saying the route can't be
+    fairly compared with other routes but its recorded crashes are shown.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
