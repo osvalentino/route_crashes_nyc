@@ -10,6 +10,7 @@ fallback is never mistaken for a live ORS route.
 from __future__ import annotations
 
 import time
+import json
 from dataclasses import dataclass, field
 
 import geopandas as gpd
@@ -179,16 +180,26 @@ def results_table(results: list[CaseResult]) -> pd.DataFrame:
 
 
 def time_score_line(results: list[CaseResult], layers: score.Layers | None = None, repeats: int = 5) -> pd.DataFrame:
-    """Median score_line time per route with layers already loaded."""
+    """Median scoring time using the same cached route/type metadata; no API calls."""
     L = layers or score.get_layers()
     rows = []
     for r in results:
-        if not r.route:
+        if not r.route or not r.result or r.path != "score_route (ORS)":
             continue
+        # Never time a geometry-only call as if it were the typed live score.
+        from . import routing
+        q = r.result["query"]
+        key = routing.cache_key(routing.PROFILES[r.case.mode],
+             (q["origin"]["lon"], q["origin"]["lat"]),
+             (q["destination"]["lon"], q["destination"]["lat"]), q["alternatives"])
+        path = routing.cache_path(key)
+        if not path.exists():
+            continue
+        cached = routing._parse(json.loads(path.read_text()), routing.PROFILES[r.case.mode], True)[r.route["route_index"]]
         times = []
         for _ in range(repeats):
             t = time.perf_counter()
-            score.score_line(r.route["geometry"], r.case.mode, L)
+            score.score_line(cached.geometry, r.case.mode, L, waytypes=cached.waytypes)
             times.append(time.perf_counter() - t)
         rows.append({"case": r.case.title, "km": r.route["coverage"]["route_km"],
                      "median_ms": round(1000 * float(np.median(times)), 1)})

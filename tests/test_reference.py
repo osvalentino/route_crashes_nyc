@@ -44,7 +44,7 @@ def _ref_table():
     for mode, lo, hi in [("walk", 0.5, 2), ("walk", 2, 5)]:
         for metric in ("primary", "injury_fatal"):
             rows.append({"mode": mode, "bin": reference.bin_label(lo, hi), "bin_lo": lo, "bin_hi": hi,
-                         "metric": metric, "n_eligible": 60, "provisional": True,
+                         "scoring_policy": score.route_types.POLICY_VERSION, "metric": metric, "n_eligible": 60, "provisional": True,
                          "quantiles": list(np.linspace(0, 100, 101))})
     rows.append({"mode": "bike", "bin": "1-3 km", "bin_lo": 1, "bin_hi": 3, "metric": "primary", "n_eligible": 0,
                  "provisional": True, "quantiles": []})
@@ -67,7 +67,7 @@ def test_build_percentile_table_merges_and_flags():
     for lo, hi, n in [(0.5, 1, 70), (1, 2, 20), (2, 3, 60), (3, 5, 0)]:
         for _ in range(n):
             recs.append({"mode": "walk", "bin_lo": lo, "bin_hi": hi, "length_km": (lo + hi) / 2,
-                         "eligible": True, "crashes_per_km": float(rng.integers(1, 30)),
+                         "scoring_policy": score.route_types.POLICY_VERSION, "eligible": True, "crashes_per_km": float(rng.integers(1, 30)),
                          "injury_fatal_per_km": float(rng.integers(1, 30))})
     ref = pd.DataFrame(recs)
     t = reference.build_percentile_table(ref, target_per_mode=200)

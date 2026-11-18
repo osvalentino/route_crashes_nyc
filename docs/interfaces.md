@@ -438,3 +438,130 @@ Owner: Osvaldo. Code: `src/crashcommute/reference.py` (sampling, scoring, tables
 | --- | --- | --- |
 | `reference_percentiles.parquet` | `(mode, bin, metric)` | `bin_lo`, `bin_hi`, `source_bins`, `merged`, `metric` (`primary` = crashes per covered km, `injury_fatal`), `n_eligible`, `n_routes_mode`, `target_per_mode`, `provisional`, `quantiles` (101 floats, 0..100%) |
 | `reference_routes.parquet` | `route_id` | Every reference route: mode, bin, origin/destination node IDs and lon/lat, ORS `length_km`/`duration_min`, geometry (EPSG:32618), `coverage_share`, per-km metrics, crash/people counts, `low_data` + reasons, `eligible`, matched counts, hotspot IDs, corridor uses (JSON), `cache_key` |
+
+## Path-aware matching correction — Nov 18
+
+This section supersedes distance-only route-piece eligibility in Phase 5 and
+applies identically to user and reference routes. The initial policy was
+`waytype-gated-v1`; its type-7 exclusion is superseded by the explicit-link v2
+contract below. `ScoreResult.data_version.scoring_policy` identifies the active version.
+
+- Directions requests include `extra_info: ["waytype"]`. Internal `routing.Route`
+  retains `waytypes`, the original coordinate-index intervals, for each alternative.
+  The metadata-bearing cache key ends in `|extras=waytype-v1`; legacy responses
+  are not silently reused. Raw caches remain ignored and contain no request headers.
+- `score_line(..., waytypes=...)` subdivides each original coordinate edge into
+  at-most-10 m pieces, preserving its metadata boundaries. Intervals use the
+  original geometry's start/end vertex indices; adjacent sections share vertices,
+  not edges. Missing, malformed or conflicting intervals cannot authorize matching.
+- ORS types 1/2/3 (road classes) may enter the existing street/corridor matcher.
+  Types 4/5/6/8/9/10 are unavailable to this road-based layer and contribute only
+  to `coverage.not_covered_km.independent_path`. The label includes paths, tracks,
+  cycleways, steps, ferry/shuttle and construction; it is not a claim about access.
+- Explicit type 0 (unknown) and type 7 (footway/pedestrian/crossing) contribute
+  only to `coverage.not_covered_km.unverified_path_type`. Type 7 does not establish
+  sidewalk or bridge-path correspondence. Those locations need additional mapping
+  evidence before they can receive a street or bridge estimate. No broad proximity
+  exception is used for bridges. This deliberately reduces coverage for separately
+  mapped footways; ordinary road-tagged sidewalk routes retain the existing matcher.
+- Coverage, people/crash totals, hourly profiles and hotspot hits all use the same
+  permitted-piece mask. A fully unavailable route has null per-covered-km metrics,
+  a low-data warning and no percentile, not a claim of zero risk. Raw nearby street
+  counts are not attributed to excluded paths.
+- Missing/invalid interval coverage triggers `low_data` and suppresses comparison.
+  ORS may explicitly report unknown type 0 in an otherwise complete interval
+  catalogue: that length is excluded, with the ordinary coverage/count rules
+  applied to the remainder. This differs from an absent metadata catalogue.
+- Reference Parquets persist `waytypes_json` and `scoring_policy`. Percentile
+  tables must have the matching policy marker; old or mismatched tables are refused.
+  `reference_rebuild` refreshes the same OD cohort, not a new random sample. New ORS
+  geometries/lengths may differ; their bins are recalculated, out-of-range routes
+  remain audited but ineligible, and original cache keys/OD IDs are retained.
+
+Rebuild with `python -m crashcommute.reference_rebuild --max-requests 150 --publish`.
+This respects the live-request budget and daily reserve, reuses new-capability
+caches, checks all route metadata and retains before/after evidence. Without a key
+or cached types, it performs an offline audit and does not replace published data.
+Publishing is withheld until the entire cohort has refreshed responses; malformed
+intervals remain explicitly ineligible;
+explicit unknown type 0 is valid provenance but never covered road data.
+
+Primary type definitions and interval format:
+[ORS extra info](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/)
+and [waytype](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/waytype).
+
+### Initial v1 snapshot and comparison minimum (superseded by v2 below)
+
+The Nov 18 rebuild retains all 150 OD pairs (50 per mode), refreshes their primary
+ORS geometries with waytype provenance, and re-bins by actual refreshed length.
+`type_metadata_complete` requires valid intervals over all original edges; explicit
+unknown type 0 is valid provenance but does not authorize matching. One bike
+route's interval gap is retained, flagged low-data and excluded. Refreshed geometry
+may differ from the earlier ORS response; the cohort is fixed, not the route shape.
+`original_cache_key` preserves the legacy identity.
+
+Initial v1 eligible references: walk 3, bike 37, drive 50. The final merged-bin minimum of 50
+eligible references is now enforced by `percentile_row` as well as table creation.
+`reference_percentiles` adds `comparison_available` and `min_reference_routes`;
+quantiles are empty when below the minimum. Walk/bike percentiles are unavailable,
+not zero. Drive still has `provisional=true` because 50 is below the 200-route target.
+The permissive old fallback after merging every bin is superseded. The 50-route
+minimum is an analytical screening rule, not proof of statistical certainty.
+
+`reference_rebuild --max-requests N --publish` updates the same OD cohort; its
+cache uses the same capability key as regular sampling. Every OD must have been
+refreshed/cached for publication, but a malformed route may remain explicitly
+ineligible. `reference_routes` stores `scoring_policy`, `waytypes_json`,
+`type_metadata_complete`, `type_metadata_refreshed`, `in_reference_length_range`,
+and `original_cache_key`. Published manifest entries record scoring policy and
+hashes of the generating source. Full raw responses remain ignored.
+
+
+### Explicit footway links — current policy `waytype-parent-links-v2`
+
+This supersedes `waytype-gated-v1`. Only walking ORS type 7 can use the new
+lookups; types 0/missing and known independent-path types cannot. No type is
+relabelled as generic road type 3. Missing lookup evidence leaves footways
+unverified; bike/drive rules are unchanged.
+
+`footway_links.parquet` (EPSG:32618) contains `link_id`, `source_way_id`, `kind`,
+nullable `segment_id`, nullable `node_id`, nullable `parent_osm_id`, `evidence`,
+and geometry. `source` rows identify every queried OSM way and authorize no
+counts; `sidewalk` rows authorize only a parent segment; `crossing` rows authorize
+only a junction. All three row types are required to avoid choosing an eligible
+surface way when an overlapping unsupported way exists. It is a corridor-scoped
+lookup, not a citywide footway inventory or a list of reference route IDs.
+
+Sidewalks require the audit's explicit semantics, unique parent street, matching
+grade and connection/name evidence. Binding to a published segment additionally
+requires both consolidated endpoints to contain original nodes of that parent
+OSM way, centreline distance ≤3 m and parallel cosine ≥0.95. Any viable competing
+parent that is unresolved or points to a different segment withholds the piece.
+Bridge/tunnel sidewalks are excluded. Crossings require explicit `footway=crossing`
+and ground-level tags, actual shared road nodes, and exactly one consolidated
+surface junction reachable within 25 m along ground-road edges; expressways are
+excluded. The route must uniquely match the source way (≥90% in its 2 m buffer,
+≤3 m distance, cosine ≥0.9; near-ties remain unresolved). Sidewalk pieces must
+progress along their authorized segment; only that segment can use projected
+coverage toward the existing 50% element-overlap requirement. Sidewalks never
+activate the generic nearby-junction query. Crossings add only their explicit
+junction. Segment/node sets deduplicate ordinary roads and repeated crossings
+before incident, casualty and hourly aggregation. Counts describe parent-street/
+junction context, not proven incidents on the footway.
+
+`hotspot_elements.parquet` contains unique `hotspot_id`, `element_type`
+(`node`/`segment`), `element_id` rows from the validated Phase 3 assignments.
+Footway hotspot hits require actual membership of an accepted authorized element
+plus the existing 25 m footprint proximity. No incident identifiers are published.
+
+Both lookup manifest entries bind hashes of the network, crash aggregates,
+hourly table and hotspots. `load_layers` checks them before enabling the overlay.
+`data_version.matching_context`, reference rows and percentile rows contain the
+hash of this base/evidence combination. User/API comparisons require both
+matching policy and matching context; a stale distribution is refused. Explicit
+in-memory test tables may be checked with an explicit context argument.
+
+Current cohort: eligible walk/bike/drive = **6/37/50**. The 50-eligible-reference
+minimum remains enforced, so walking and cycling have null percentiles. Coverage
+is deliberately incomplete beyond the queried corridors and for ambiguous or
+unsupported structures. No NYC-wide sidewalk completeness is claimed.

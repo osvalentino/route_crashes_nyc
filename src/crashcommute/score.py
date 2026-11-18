@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from . import config
+from . import config, route_types
 
 SCHEMA_VERSION = "1.0"
 MODES = ("walk", "bike", "drive")
@@ -324,7 +324,7 @@ import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import shapely  # noqa: E402
-from shapely.geometry import LineString, MultiLineString, mapping, shape  # noqa: E402
+from shapely.geometry import LineString, MultiLineString, Point, mapping, shape  # noqa: E402
 
 LAYERS_DIR = config.PUBLISHED_DIR  # the single data-directory constant for Phase 5 inputs
 
@@ -334,6 +334,7 @@ SEGMENT_SHARE = 0.5            # a surface segment needs >= 50% of its length in
 HOTSPOT_M = 25.0
 YEARS = 5                      # 2021-2025
 LOW_DATA_COVERAGE = 0.5
+MIN_REFERENCE_ROUTES = 50      # enforce the existing Phase 4 minimum even after all bins merge
 LOW_DATA_MIN_CRASHES = 5       # Phase 4: fewer primary-mode crashes than this -> low_data (see interfaces.md)
 WORST_HOURS_MIN_TOTAL = 20
 WORST_HOURS_MIN_HOUR = 3
@@ -352,7 +353,7 @@ HOURLY_MODE = {"walk": "walk", "bike": "bike", "drive": "drive_all"}
 RATE_MODE = {"walk": "walk", "bike": "bike", "drive": "drive_all"}
 PEOPLE = ["ped_injured", "ped_killed", "cyc_injured", "cyc_killed",
           "mot_injured", "mot_killed", "persons_injured", "persons_killed"]
-NOT_COVERED_REASONS = ("off_street", "no_usable_rate", "port_authority", "expressway_not_scored_for_mode")
+NOT_COVERED_REASONS = ("off_street", "no_usable_rate", "port_authority", "expressway_not_scored_for_mode", "independent_path", "unverified_path_type")
 BASE_NOTE = ("Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded "
              "crashes were along this route, not your personal risk.")
 
@@ -372,6 +373,8 @@ class Layers:
     rates: dict                      # corridor -> {mode: row dict}
     hotspots: gpd.GeoDataFrame
     data_version: dict
+    footways: gpd.GeoDataFrame | None = None
+    hotspot_elements: pd.DataFrame | None = None
 
 
 def load_layers(layers_dir: Path | None = None) -> Layers:
@@ -384,8 +387,11 @@ def load_layers(layers_dir: Path | None = None) -> Layers:
     hourly = pd.read_parquet(d / "hourly_crashes.parquet")
     rates = pd.read_parquet(d / "limited_access_rates.parquet")
     hot = gpd.read_parquet(d / "hotspots.parquet")
-    return build_layers(seg, nodes, hourly, rates, hot, d, kinds={n: k for n, k, _ in snap.LIMITED_ACCESS_ROADS},
+    result = build_layers(seg, nodes, hourly, rates, hot, d, kinds={n: k for n, k, _ in snap.LIMITED_ACCESS_ROADS},
                         canonical=phase2b.canonical)
+    from .footway_links import load_context
+    load_context(result, d)
+    return result
 
 
 def build_layers(seg, nodes, hourly, rates, hot, layers_dir=None, kinds=None, canonical=None) -> Layers:
@@ -413,7 +419,7 @@ def build_layers(seg, nodes, hourly, rates, hot, layers_dir=None, kinds=None, ca
         rate_map.setdefault(row["la_corridor"], {})[row["mode"]] = row
     for g in (surface, la, nodes, hot):
         g.sindex  # build spatial indexes now
-    version = {"crash_years": "2021-2025"}
+    version = {"crash_years": "2021-2025", "scoring_policy": route_types.POLICY_VERSION, "matching_context": "none"}
     try:
         man = json.loads((Path(layers_dir) / "manifest.json").read_text()) if layers_dir else {}
         version["published_source_commit"] = man.get("source_commit", "")
@@ -482,7 +488,8 @@ def _pieces(line_utm: LineString):
     return a, b, length, mids
 
 
-def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route_index: int = 0) -> RouteScore:
+def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route_index: int = 0,
+               waytypes=None) -> RouteScore:
     """Score one route line (GeoJSON / shapely / [[lon, lat], ...] in EPSG:4326) for a mode.
 
     This is the only function that computes route scores (Phase 5 user routes and Phase 4
@@ -497,7 +504,27 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     route_km = line.length / 1000
 
     # 1. Classify route pieces by the nearest network element within MATCH_M.
-    a, b, plen, mids = _pieces(line)
+    original_types = route_types.edge_types(len(line.coords), waytypes, unassigned=-1)
+    # Segmentize each ORIGINAL edge separately so metadata boundaries cannot move.
+    parts = [_pieces(LineString([start, end])) for start, end in zip(line.coords[:-1], line.coords[1:])]
+    a, b, plen, mids = [np.concatenate([part[i] for part in parts]) for i in range(4)]
+    piece_types = np.concatenate([np.full(len(part[2]), code) for part, code in zip(parts, original_types)])
+    is_path = np.isin(piece_types, list(route_types.PATH_TYPES))
+    is_unverified = ~np.isin(piece_types, list(route_types.ROAD_TYPES | route_types.PATH_TYPES))
+    # Footway includes sidewalks, pedestrian streets AND crossings. Type 7 alone
+    # cannot distinguish these; conservatively withhold rather than borrow a road.
+    forced_segments=np.full(len(plen),-1,dtype=int)
+    forced_nodes=np.full(len(plen),-1,dtype=int)
+    if mode == 'walk' and L.footways is not None:
+        from .footway_links import resolve
+        subset=np.flatnonzero(piece_types == 7)
+        edges=[LineString([a[i],b[i]]) for i in subset]
+        fs,fn=resolve(edges,L.footways,L.surface)
+        forced_segments[subset]=fs;forced_nodes[subset]=fn
+    verified_footway=(forced_segments>=0)|(forced_nodes>=0)
+    is_unverified &= ~verified_footway
+    # Supported footways NEVER enter the generic nearest-road path.
+    allowed = np.isin(piece_types,list(route_types.ROAD_TYPES))
     s_idx, s_d = _nearest(L.surface, mids, MATCH_M)
     if mode == "drive":
         la_cand = L.la
@@ -507,15 +534,17 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         expwy = L.la[~L.la["kind"].eq("bridge")]
         x_idx, x_d = _nearest(expwy, mids, MATCH_M)
     l_idx, l_d = _nearest(la_cand, mids, MATCH_M)
-    is_la = (l_d <= MATCH_M) & (l_d < s_d)
-    is_surface = ~is_la & (s_d <= MATCH_M)
-    is_expwy = ~is_la & ~is_surface & (x_d <= MATCH_M)
-    is_off = ~is_la & ~is_surface & ~is_expwy
+    is_la = allowed & (l_d <= MATCH_M) & (l_d < s_d)
+    is_surface = allowed & ~is_la & (s_d <= MATCH_M)
+    is_expwy = allowed & ~is_la & ~is_surface & (x_d <= MATCH_M)
+    is_off = allowed & ~is_la & ~is_surface & ~is_expwy
 
     not_cov = {r: 0.0 for r in NOT_COVERED_REASONS}
+    not_cov["independent_path"] = float(plen[is_path].sum() / 1000)
+    not_cov["unverified_path_type"] = float(plen[is_unverified].sum() / 1000)
     not_cov["off_street"] = float(plen[is_off].sum() / 1000)
     not_cov["expressway_not_scored_for_mode"] = float(plen[is_expwy].sum() / 1000)
-    surface_km = float(plen[is_surface].sum() / 1000)
+    surface_km = float(plen[is_surface | verified_footway].sum() / 1000)
 
     # 2. Limited-access pieces: corridor rates x km x carriageways x years (decisions 3-6).
     corridors: list[CorridorUse] = []
@@ -523,6 +552,12 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     la_people = {p: 0.0 for p in PEOPLE}
     la_scored_km = 0.0
     notes: list[str] = [BASE_NOTE]
+    if verified_footway.any():
+        notes.append("Verified sidewalk links use explicit parent-segment records; verified crossings use explicit junction records. These are street/junction context, not proof that crashes occurred on the footway.")
+    if is_path.any():
+        notes.append("Independent paths, tracks, cycleways, steps, ferries or construction sections are outside this road-based crash layer; nearby road counts are not assigned to them.")
+    if is_unverified.any():
+        notes.append("Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.")
     if is_la.any():
         rows = la_cand.iloc[l_idx[is_la]]
         piece = pd.DataFrame({"corridor": rows["corridor"].fillna("(unnamed ramp or link)").to_numpy(),
@@ -568,34 +603,46 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     counts = {"total": 0.0, "injury": 0.0, "fatal": 0.0, "all": 0.0}
     people = dict(la_people)
     hourly_counts = np.zeros(24, dtype=np.int64)
+    msegs=L.surface.iloc[[]]
+    mnodes=L.nodes.iloc[[]]
+    surf_lines=None
     if is_surface.any():
-        surf_lines = MultiLineString([[(x0, y0), (x1, y1)] for (x0, y0), (x1, y1) in zip(a[is_surface], b[is_surface])])
-        buf = surf_lines.buffer(MATCH_M)
-        cand = L.surface.sindex.query(buf, predicate="intersects")
+        surf_lines = MultiLineString([[(x0,y0),(x1,y1)] for (x0,y0),(x1,y1) in zip(a[is_surface],b[is_surface])])
+        buf=surf_lines.buffer(MATCH_M)
+        cand=L.surface.sindex.query(buf,predicate='intersects')
         if len(cand):
-            sub = L.surface.iloc[cand]
-            inside = shapely.intersection(sub.geometry.values, buf)
-            share = shapely.length(inside) / np.maximum(sub.geometry.length.to_numpy(), 1e-9)
-            msegs = sub[share >= SEGMENT_SHARE]
-        else:
-            msegs = L.surface.iloc[[]]
-        nidx = L.nodes.sindex.query(surf_lines, predicate="dwithin", distance=MATCH_M)
-        mnodes = L.nodes.iloc[np.unique(nidx)] if len(nidx) else L.nodes.iloc[[]]
-        tc, ic, fc = MODE_COLS[mode]
-        for g in (msegs, mnodes):
-            counts["total"] += float(g[tc].sum())
-            counts["injury"] += float(g[ic].sum())
-            counts["fatal"] += float(g[fc].sum())
-            counts["all"] += float(g["drive_all"].sum())
-            for p in PEOPLE:
-                people[p] += float(g[p].sum())
-        seg_ids = sorted(int(x) for x in msegs["segment_id"])
-        node_ids = sorted(int(x) for x in mnodes["node_id"])
-        hm = HOURLY_MODE[mode]
-        for etype, ids in (("segment", seg_ids), ("intersection", node_ids)):
-            tab = L.hourly.get((etype, hm))
-            if tab is not None and ids:
-                hourly_counts += tab.reindex(ids, fill_value=0).to_numpy().sum(axis=0).astype(np.int64)
+            sub=L.surface.iloc[cand]
+            ratio=shapely.length(shapely.intersection(sub.geometry.values,buf))/np.maximum(sub.geometry.length.to_numpy(),1e-9)
+            msegs=sub[ratio>=SEGMENT_SHARE]
+        nidx=L.nodes.sindex.query(surf_lines,predicate='dwithin',distance=MATCH_M)
+        mnodes=L.nodes.iloc[np.unique(nidx)] if len(nidx) else L.nodes.iloc[[]]
+    # Only each authorized parent can use its projected footway coverage.
+    from shapely.ops import substring, unary_union
+    selected=set(int(v) for v in msegs.segment_id)
+    for target in sorted(set(forced_segments)-{-1}):
+        row=L.surface[L.surface.segment_id.eq(target)].iloc[0]
+        pieces=[]
+        for i in np.flatnonzero(forced_segments==target):
+            start,end=(row.geometry.project(Point(p)) for p in (a[i],b[i]))
+            projected=substring(row.geometry,min(start,end),max(start,end))
+            if projected.geom_type=='LineString':pieces.append(projected)
+        if surf_lines is not None:pieces.append(surf_lines)
+        if pieces and row.geometry.intersection(unary_union(pieces).buffer(MATCH_M)).length/row.geometry.length>=SEGMENT_SHARE:
+            selected.add(int(target))
+    msegs=L.surface[L.surface.segment_id.isin(selected)]
+    junctions=set(int(v) for v in mnodes.node_id)| (set(forced_nodes)-{-1})
+    mnodes=L.nodes[L.nodes.node_id.isin(junctions)]
+    tc,ic,fc=MODE_COLS[mode]
+    for g in (msegs,mnodes):
+        counts['total']+=float(g[tc].sum());counts['injury']+=float(g[ic].sum())
+        counts['fatal']+=float(g[fc].sum());counts['all']+=float(g.drive_all.sum())
+        for p in PEOPLE:people[p]+=float(g[p].sum())
+    seg_ids=sorted(int(v) for v in msegs.segment_id)
+    node_ids=sorted(int(v) for v in mnodes.node_id)
+    for etype,ids in (('segment',seg_ids),('intersection',node_ids)):
+        tab=L.hourly.get((etype,HOURLY_MODE[mode]))
+        if tab is not None and ids:
+            hourly_counts+=tab.reindex(ids,fill_value=0).to_numpy().sum(axis=0).astype(np.int64)
 
     # 4. Coverage and metrics (per covered km).
     covered_km = surface_km + la_scored_km
@@ -626,20 +673,35 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     #    surface-street crashes, so a route on an elevated expressway does not pick up the
     #    clusters on the streets beneath it.
     hits: list[HotspotHit] = []
-    hidx = (L.hotspots.sindex.query(surf_lines, predicate="dwithin", distance=HOTSPOT_M)
-            if is_surface.any() else [])
-    if len(hidx):
-        hs = L.hotspots.iloc[np.unique(hidx)]
-        dists = shapely.distance(hs.geometry.values, surf_lines)
-        for (_, h), dist in sorted(zip(hs.iterrows(), dists), key=lambda t: (t[1], t[0][1]["hotspot_id"])):
-            hits.append(HotspotHit(hotspot_id=str(h["hotspot_id"]), name=str(h["name"]),
-                                   injury_crashes=int(h["injury_crashes"]), distance_m=round(float(dist), 1),
-                                   parameter_sensitive=bool(h["parameter_sensitive"]),
-                                   diffuse_extent=bool(h["diffuse_extent"]),
-                                   lon=float(h["longitude"]), lat=float(h["latitude"])))
+    hit_distances={}
+    if surf_lines is not None:
+        hidx=L.hotspots.sindex.query(surf_lines,predicate='dwithin',distance=HOTSPOT_M)
+        for h in L.hotspots.iloc[np.unique(hidx)].itertuples():
+            hit_distances[str(h.hotspot_id)]=float(h.geometry.distance(surf_lines))
+    if verified_footway.any() and L.hotspot_elements is None:
+        notes.append('Hotspot membership evidence is unavailable for verified footway contexts; no hotspot hits are inferred for them.')
+    if L.hotspot_elements is not None:
+        for kind,targets,accepted in (('segment',forced_segments,set(seg_ids)),('node',forced_nodes,set(node_ids))):
+            for target in (set(targets)-{-1}) & accepted:
+                member=L.hotspot_elements
+                ids=set(member.loc[member.element_type.eq(kind)&member.element_id.eq(target),'hotspot_id'])
+                if not ids:continue
+                indexes=np.flatnonzero(targets==target)
+                context=MultiLineString([[a[i],b[i]] for i in indexes])
+                for h in L.hotspots[L.hotspots.hotspot_id.isin(ids)].itertuples():
+                    distance=float(h.geometry.distance(context))
+                    if distance<=HOTSPOT_M:
+                        hit_distances[str(h.hotspot_id)]=min(distance,hit_distances.get(str(h.hotspot_id),float('inf')))
+    selected_hotspots=L.hotspots[L.hotspots.hotspot_id.isin(hit_distances)]
+    for h in sorted(selected_hotspots.itertuples(),key=lambda h:(hit_distances[str(h.hotspot_id)],str(h.hotspot_id))):
+        hits.append(HotspotHit(hotspot_id=str(h.hotspot_id),name=str(h.name),injury_crashes=int(h.injury_crashes),
+             distance_m=round(hit_distances[str(h.hotspot_id)],1),parameter_sensitive=bool(h.parameter_sensitive),
+             diffuse_extent=bool(h.diffuse_extent),lon=float(h.longitude),lat=float(h.latitude)))
 
     # 7. low_data and plain-language notes.
     reasons = []
+    if (piece_types < 0).any():
+        reasons.append("Road-type metadata is incomplete or invalid; reference comparisons are withheld.")
     if share < LOW_DATA_COVERAGE:
         reasons.append(f"Only {share:.0%} of this route has crash data (needs at least {LOW_DATA_COVERAGE:.0%}).")
     if total < LOW_DATA_MIN_CRASHES:
@@ -733,42 +795,49 @@ def _percentile_table():
 _PCT_TABLE = None
 
 
-def percentile_row(mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None):
+def percentile_row(mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None, *, matching_context=None):
     """The reference row (merged length bin) for ``mode``/``length_km``/``metric``, or None."""
     t = _percentile_table() if table is None else table
     if t is None or t.empty or length_km is None:
         return None
-    m = t[t["mode"].eq(mode) & t["metric"].eq(metric)]
+    if "scoring_policy" not in t or not t["scoring_policy"].eq(route_types.POLICY_VERSION).any():
+        return None
+    if matching_context is None and table is None:
+        matching_context=get_layers().data_version.get('matching_context','none')
+    if matching_context is not None:
+        if 'matching_context' not in t:return None
+        t=t[t.matching_context.eq(matching_context)]
+    m = t[t["mode"].eq(mode) & t["metric"].eq(metric) & t["scoring_policy"].eq(route_types.POLICY_VERSION)]
     hit = m[(m["bin_lo"] <= length_km) & ((length_km < m["bin_hi"]) | (m["bin_hi"].eq(m["bin_hi"].max())
                                                                        & (length_km <= m["bin_hi"])))]
-    if hit.empty or int(hit.iloc[0]["n_eligible"]) == 0:
+    if hit.empty or int(hit.iloc[0]["n_eligible"]) < MIN_REFERENCE_ROUTES:
         return None
     return hit.iloc[0]
 
 
-def percentile_of(value, mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None):
+def percentile_of(value, mode: str, length_km: float, metric: str = "primary", table: pd.DataFrame | None = None, *, matching_context=None):
     """Mid-rank percentile (0-100) of ``value`` among eligible reference routes of the same mode and
     length bin (Phase 4). ``metric`` is "primary" (crashes per covered km) or "injury_fatal".
     Returns None when there is no reference bin for this length or no eligible routes in it.
     """
     from .reference import midrank_percentile
 
-    row = percentile_row(mode, length_km, metric, table)
+    row = percentile_row(mode, length_km, metric, table, matching_context=matching_context)
     if row is None or value is None:
         return None
     return midrank_percentile(float(value), row["quantiles"])
 
 
-def _fill_percentiles(s: "RouteScore", mode: str, table: pd.DataFrame | None = None) -> None:
+def _fill_percentiles(s: "RouteScore", mode: str, table: pd.DataFrame | None = None, *, matching_context=None) -> None:
     """Fill percentile fields for eligible routes (coverage >= 0.5 and not low_data)."""
     if s.low_data or s.coverage.coverage_share < LOW_DATA_COVERAGE:
         return
-    row = percentile_row(mode, s.distance_km, "primary", table)
+    row = percentile_row(mode, s.distance_km, "primary", table, matching_context=matching_context)
     if row is None:
-        s.data_notes.append("No reference routes of this length are available yet, so no percentile is shown.")
+        s.data_notes.append("No reference routes with a compatible scoring policy and length are available, so no percentile is shown.")
         return
-    s.percentile = percentile_of(s.metrics.crashes_per_km, mode, s.distance_km, "primary", table)
-    s.percentile_injury_fatal = percentile_of(s.metrics.injury_fatal_per_km, mode, s.distance_km, "injury_fatal", table)
+    s.percentile = percentile_of(s.metrics.crashes_per_km, mode, s.distance_km, "primary", table, matching_context=matching_context)
+    s.percentile_injury_fatal = percentile_of(s.metrics.injury_fatal_per_km, mode, s.distance_km, "injury_fatal", table, matching_context=matching_context)
     s.percentile_bin = str(row["bin"])
     s.percentile_reference_n = int(row["n_eligible"])
     s.percentile_provisional = bool(row["provisional"])
@@ -843,12 +912,12 @@ def score_route(origin, destination, mode: str, alternatives: bool = True, *, la
     scored = []
     try:
         for r in routes:
-            s = score_line(r.geometry, mode, L, route_index=r.route_index)
+            s = score_line(r.geometry, mode, L, route_index=r.route_index, waytypes=r.waytypes)
             s.ors_profile = r.profile
             s.distance_km = round(r.distance_km, 3)
             s.duration_min = None if r.duration_min is None else round(r.duration_min, 1)
             s.geometry = r.geometry
-            _fill_percentiles(s, mode)
+            _fill_percentiles(s, mode, matching_context=L.data_version.get("matching_context", "none"))
             scored.append(s)
     except Exception as exc:  # noqa: BLE001
         return _error("internal_error", "The route could not be scored.", mode, alternatives,

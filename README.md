@@ -173,3 +173,47 @@ merges bins with < 50 eligible routes and writes `reference_percentiles.parquet`
 `score_route` to fill `percentile`. See [notebook 06](notebooks/06_reference_routes.ipynb) and
 [the report](data/reports/reference_routes_report.md).
 
+
+### Rebuild reference scores after the path-matching correction
+
+The scorer now requires original-geometry ORS waytype intervals before borrowing
+nearby road counts. Independent paths and unresolved footways are explicitly
+uncovered; verified walking sidewalks/crossings use explicit parent-element links. Old distance-only percentile tables are not compatible.
+
+```bash
+python -m crashcommute.reference_rebuild --max-requests 150 --publish
+```
+
+Configure `ORS_API_KEY` locally to refresh the same 150-reference OD cohort; the
+metadata-bearing cache is resumable and the 25-request daily reserve is respected.
+With no key/cache, the default zero-request run audits missing types and withholds
+publication. See the [matching review](data/reports/route_matching_review.md),
+[rebuild report](data/reports/route_matching_rebuild.md) and updated data contract.
+
+The Nov 18 corrected snapshot retains 150 reference OD pairs (50 per mode).
+Eligible under `waytype-parent-links-v2`: walk 6, bike 37, drive 50. Percentile lookup now enforces at least 50
+eligible references: walk/bike comparisons are withheld, not fabricated from tiny
+samples. Their recorded covered-road counts remain available with explicit
+coverage/footway limitations. Driving comparisons are provisional (50/200 target).
+See [the executed correction notebook](notebooks/07_matching_correction.ipynb).
+
+### Audit unresolved walking sidewalks
+
+`python -m crashcommute.sidewalk_audit --download` queries OSM around the 50
+walking reference routes; later omit `--download` to reuse the cache offline.
+The audit distinguishes rule-supported parent-street candidates, explicit
+independent paths and ambiguity using semantic tags, side-specific sidewalk
+labels, shared crossing nodes and bridge/tunnel/layer checks. It does not change
+scores or published data. See [the evidence and limitations](data/reports/sidewalk_audit.md).
+Detailed GeoParquet/CSV review files remain under ignored
+`data/reports/audit/sidewalks/`; the report includes three map examples.
+
+### Apply verified sidewalk and crossing links
+
+The walking scorer can recover type-7 coverage through explicit OSM evidence:
+unique parent street segments for sidewalks, unique ground-level junctions for
+crossings. It does not assign arbitrary nearby roads to paths. The reusable
+`footway_links.parquet` and incident-free `hotspot_elements.parquet` are published
+with base-layer checksums; ordinary user routes and references use the same links.
+The layer covers the queried reference-route corridors, not all NYC sidewalks.
+See [integration results and reproduction](data/reports/footway_integration.md).

@@ -53,3 +53,34 @@ and the [snapping](../reports/snapping_report.md),
 Counts are not personal risk. Mode groups overlap; missing corridor rates are
 not zeros. Hotspot buffers are display footprints, and parameter/diffuse flags
 must remain available to consumers.
+
+## Reference-route correction (Nov 18)
+
+`reference_routes.parquet` and `reference_percentiles.parquet` are additional
+Phase 4 outputs, rebuilt under `waytype-parent-links-v2`. They preserve the 150-pair OD
+cohort, original-coordinate waytype intervals (`waytypes_json`), completeness and
+eligibility flags. One bike route has an incomplete type-interval catalogue and
+is retained but excluded from comparison. Eligible counts: walk 6, bike 37,
+drive 50. Percentiles require 50 eligible references; unsupported distributions
+have empty quantiles and `comparison_available=false`. Drive remains provisional
+until the 200-per-mode target. Do not mix these tables with the old scorer.
+The original nine Phase 2a/2b/3 files are unchanged. Method/evidence:
+[matching correction](../reports/route_matching_rebuild.md).
+
+## Explicit walking context (Nov 18)
+
+Two additional lookups support v2, bringing this directory to 13 Parquets:
+
+| File | Use |
+|---|---|
+| `footway_links.parquet` | EPSG:32618 OSM source identity guards, approved sidewalk→segment and crossing→node geometry |
+| `hotspot_elements.parquet` | Distinct hotspot→node/segment membership; no incident IDs or individual records |
+
+Together these add approximately 1.8 MB. Links cover only cached OSM queries
+around the 50 walking-reference corridors. Outside that scope, unsupported
+footways remain unverified. The loader verifies hashes and the exact network,
+crash aggregates, hourly table and hotspot base; a new matching-context hash binds
+these lookups to reference distributions. Raw OSM responses and detailed audits
+remain ignored. Consuming the two files requires no API key; rebuilding them
+requires the ignored OSM caches and Phase 3 assignments. See
+[footway integration](../reports/footway_integration.md).

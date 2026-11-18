@@ -100,7 +100,7 @@ def layers():
 
 
 def run(layers, mode, *xy):
-    return score.score_line({"type": "LineString", "coordinates": ll_line(*xy)}, mode, layers)
+    return score.score_line({"type": "LineString", "coordinates": ll_line(*xy)}, mode, layers, waytypes=[[0, len(xy)-1, 3]])
 
 
 def test_fifty_percent_rule_and_intersections(layers):
@@ -211,9 +211,9 @@ def fake_geocode(q):
 
 
 def fake_routes(o, d, mode, alternatives):
-    main = rt.Route(0, rt.PROFILES[mode], {"type": "LineString", "coordinates": ll_line((0, 0), (400, 0))}, 0.41, 5.0, False)
+    main = rt.Route(0, rt.PROFILES[mode], {"type": "LineString", "coordinates": ll_line((0, 0), (400, 0))}, 0.41, 5.0, False, [[0, 1, 3]])
     alt = rt.Route(1, rt.PROFILES[mode], {"type": "LineString", "coordinates": ll_line((0, 0), (200, 0), (200, -200))},
-                   0.42, 6.0, False)
+                   0.42, 6.0, False, [[0, 2, 3]])
     return [main, alt] if alternatives else [main]
 
 
@@ -261,7 +261,7 @@ def test_low_data_count_threshold(layers, monkeypatch):
 def test_percentiles_only_for_eligible_routes(layers):
     import pandas as pd
     t = pd.DataFrame([{"mode": "walk", "bin": "0.5-1 km", "bin_lo": 0.0, "bin_hi": 1.0, "metric": m,
-                       "n_eligible": 60, "provisional": True, "quantiles": list(np.linspace(0, 60, 101))}
+                       "scoring_policy": score.route_types.POLICY_VERSION, "n_eligible": 60, "provisional": True, "quantiles": list(np.linspace(0, 60, 101))}
                       for m in ("primary", "injury_fatal")])
     ok = run(layers, "walk", (0, 0), (400, 0))
     score._fill_percentiles(ok, "walk", t)
@@ -271,3 +271,40 @@ def test_percentiles_only_for_eligible_routes(layers):
     low.low_data = True
     score._fill_percentiles(low, "walk", t)
     assert low.percentile is None and low.percentile_bin is None
+
+
+@pytest.mark.parametrize('code,reason',[(4,'independent_path'),(5,'independent_path'),(6,'independent_path'),
+                                      (7,'unverified_path_type'),(8,'independent_path'),(9,'independent_path'),(0,'unverified_path_type')])
+def test_parallel_path_never_inherits_street_records(layers,code,reason):
+    geometry={'type':'LineString','coordinates':ll_line((0,8),(400,8))}
+    r=score.score_line(geometry,'walk',layers,waytypes=[[0,1,code]])
+    assert r.coverage.coverage_share==0 and r.coverage.not_covered_km[reason]==pytest.approx(.4,abs=.001)
+    assert r.crashes.total==r.crashes.all_crashes==r.people.persons_injured==r.hourly.total==0
+    assert not r.hotspots and not r.matched.segment_ids and not r.matched.intersection_ids
+    assert r.metrics.crashes_per_km is None and r.low_data
+
+
+def test_missing_types_and_mixed_route_conserve_length(layers):
+    geometry={'type':'LineString','coordinates':ll_line((0,0),(100,0),(100,8),(400,8))}
+    unknown=score.score_line(geometry,'walk',layers)
+    assert unknown.coverage.coverage_share==0 and unknown.metrics.crashes_per_km is None
+    mixed=score.score_line(geometry,'walk',layers,waytypes=[[0,1,3],[1,3,6]])
+    assert mixed.coverage.covered_km==pytest.approx(.1,abs=.001)
+    assert mixed.coverage.not_covered_km['independent_path']==pytest.approx(.308,abs=.001)
+    assert mixed.coverage.route_km==pytest.approx(mixed.coverage.covered_km+sum(mixed.coverage.not_covered_km.values()),abs=.002)
+    assert mixed.matched.segment_ids==[1] and not mixed.hotspots
+
+
+def test_footway_on_bridge_is_unverified_not_zero_risk(layers):
+    geometry={'type':'LineString','coordinates':ll_line((0,900),(400,900))}
+    r=score.score_line(geometry,'walk',layers,waytypes=[[0,1,7]])
+    assert r.coverage.not_covered_km['unverified_path_type']==pytest.approx(.4,abs=.001)
+    assert not r.matched.corridors and r.metrics.crashes_per_km is None
+
+
+def test_reject_stale_percentile_policy(layers):
+    t=pd.DataFrame([{'mode':'walk','bin_lo':0.,'bin_hi':1.,'metric':'primary','n_eligible':60,
+                     'quantiles':list(range(101))}])
+    assert score.percentile_of(10,'walk',.4,table=t) is None
+    t['scoring_policy']='old-policy'
+    assert score.percentile_of(10,'walk',.4,table=t) is None
