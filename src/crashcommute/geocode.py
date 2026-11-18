@@ -3,6 +3,8 @@
 Endpoints (Pelias-based, no API key; docs: https://labs-geosearch-docs.netlify.app/docs):
   search:        https://geosearch.planninglabs.nyc/v2/search?text=...&size=N
   autocomplete:  https://geosearch.planninglabs.nyc/v2/autocomplete?text=...
+  reverse:       https://geosearch.planninglabs.nyc/v2/reverse?point.lat=...&point.lon=...&size=1
+                 (confirmed live Nov 18; ``properties.distance`` is in km)
 
 Responses are GeoJSON FeatureCollections; ``properties.label`` / ``confidence`` /
 ``borough`` and ``geometry.coordinates`` = [lon, lat] (EPSG:4326).
@@ -68,9 +70,10 @@ def _cache_path(kind: str, text: str, size: int) -> Path:
 
 
 _memory: dict[Path, dict] = {}
+REVERSE_MAX_KM = 0.25   # a reverse match farther than this is not used as a label
 
 
-def _get(kind: str, text: str, size: int, session=None) -> dict:
+def _get(kind: str, text: str, size: int, session=None, params: dict | None = None) -> dict:
     """GET a GeoSearch endpoint with memory + disk cache and simple retries."""
     path = _cache_path(kind, text, size)
     if path in _memory:
@@ -83,7 +86,7 @@ def _get(kind: str, text: str, size: int, session=None) -> dict:
     last_exc = None
     for attempt in range(3):
         try:
-            resp = sess.get(f"{BASE_URL}/{kind}", params={"text": text, "size": size},
+            resp = sess.get(f"{BASE_URL}/{kind}", params=params or {"text": text, "size": size},
                             headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_S)
             if resp.status_code >= 500 or resp.status_code == 429:
                 raise requests.HTTPError(f"HTTP {resp.status_code}", response=resp)
@@ -125,6 +128,36 @@ def looks_like_intersection(text: str) -> bool:
     return bool(_INTERSECTION.search(text or ""))
 
 
+def dropped_pin_label(lon: float, lat: float) -> str:
+    return f"Dropped pin ({lat:.5f}, {lon:.5f})"
+
+
+def reverse_geocode(lon: float, lat: float, session=None) -> GeocodeResult:
+    """Nearest GeoSearch address/place for a clicked point (cached).
+
+    Never raises for lookup problems: if the service fails or the nearest match is more than
+    250 m away, the point is labelled "Dropped pin (lat, lon)" and ``source`` is "coordinates".
+    """
+    lon, lat = float(lon), float(lat)
+    pin = GeocodeResult(label=dropped_pin_label(lon, lat), lon=lon, lat=lat, confidence=None, borough=None,
+                        source="coordinates")
+    key = f"{lat:.5f},{lon:.5f}"
+    try:
+        data = _get("reverse", key, 1, session,
+                    params={"point.lat": round(lat, 5), "point.lon": round(lon, 5), "size": 1})
+    except GeocodeError:
+        return pin
+    feats = data.get("features") or []
+    if not feats:
+        return pin
+    props = feats[0].get("properties", {})
+    dist = props.get("distance")
+    if dist is None or float(dist) > REVERSE_MAX_KM:
+        return pin
+    return GeocodeResult(label=props.get("label") or pin.label, lon=lon, lat=lat, confidence=props.get("confidence"),
+                         borough=props.get("borough"), source="coordinates")
+
+
 def geocode(query, session=None) -> GeocodeResult:
     """Best GeoSearch match for ``query`` (text), or a (lon, lat) tuple passed through.
 
@@ -136,8 +169,7 @@ def geocode(query, session=None) -> GeocodeResult:
         if not in_nyc(lon, lat):
             raise GeocodeError("outside_nyc", "That point is outside New York City. Pick a place in the five boroughs.",
                                detail=f"lon={lon}, lat={lat}")
-        return GeocodeResult(label=f"{lat:.5f}, {lon:.5f}", lon=lon, lat=lat, confidence=None,
-                             borough=None, source="coordinates")
+        return reverse_geocode(lon, lat, session=session)  # label from GeoSearch, else "Dropped pin"
     if not isinstance(query, str) or not query.strip():
         raise GeocodeError("invalid_input", "Enter an address or place name.")
     if looks_like_intersection(query):

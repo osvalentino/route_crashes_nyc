@@ -162,3 +162,14 @@ Inputs are read only from `data/published/`. `score_route` needs `ORS_API_KEY` i
 `{"status": "error", "error": {...}}`. Schema and scoring rules: [interfaces](docs/interfaces.md);
 validation: [notebook 05](notebooks/05_score_route.ipynb). Counts are recorded crashes, not risk.
 
+### Phase 4: reference routes and percentiles
+
+```bash
+python -m crashcommute.reference --max-requests 160 --publish   # resumable daily top-up (ORS: 200/day)
+```
+
+Samples ORS routes between random intersections into length bins, scores them with `score_line`,
+merges bins with < 50 eligible routes and writes `reference_percentiles.parquet` (published) used by
+`score_route` to fill `percentile`. See [notebook 06](notebooks/06_reference_routes.ipynb) and
+[the report](data/reports/reference_routes_report.md).
+

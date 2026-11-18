@@ -277,7 +277,11 @@ plain JSON-serializable `dict` that validates with `score.from_dict()`. Errors a
 | `matched.segment_ids`, `intersection_ids` | int lists | IDs in `data/published/segments.parquet` / `intersections.parquet` (this OSM build only) |
 | `matched.corridors[]` | list | `corridor`, `route_km`, `carriageways`, `status`, `rate_per_km_year`, `expected_crashes` |
 | `low_data`, `low_data_reasons` | bool, list | See rule below |
-| `percentile`, `percentile_bin` | null | **Null until Phase 4** (reference-route percentiles via `percentile_of(value, mode, length_km)`) |
+| `percentile`, `percentile_bin` | float or null, str or null | Mid-rank percentile (0–100) of `crashes_per_km` among eligible reference routes of the same mode and length bin, and that bin's label (merged bins span several, e.g. `"0.5-5 km"`). Null unless the route is eligible (see Phase 4) |
+| `percentile_injury_fatal` | float or null | Same for `injury_fatal_per_km` |
+| `percentile_reference_n` | int or null | Eligible reference routes in that bin |
+| `percentile_provisional` | bool or null | True while the reference sample is below target or the bin has < 50 eligible routes |
+| `crash_points` | null | Individual crashes on the route; **null until crash-level data is published** (see below) |
 | `data_notes` | list of str | Plain-language caveats the app should display |
 
 ### Scoring rules (`score_line(route_geometry, mode)`)
@@ -323,8 +327,10 @@ One function scores every route (user routes now, Phase 4 reference routes later
    route's surface-street pieces (hotspots are built from surface-street crashes only, so a
    route on an elevated expressway does not pick up clusters beneath it). Hotspot member
    elements are not published, so element-sharing is not used.
-7. **low_data** is true when `coverage_share < 0.5` (reason given). Phase 4 adds a minimum
-   crash-count rule; until then the count-based rule and percentiles stay null/absent.
+7. **low_data** is true when `coverage_share < 0.5` **or** fewer than **5** primary-mode crashes were
+   recorded on the covered part (`score.LOW_DATA_MIN_CRASHES`, Phase 4), each with a reason string.
+   Low-data routes still return their full crash record; only the percentile is withheld, with the
+   note "This route can't be fairly compared with other routes, but the crashes recorded on it are shown."
 8. **People** on surface streets are the element totals for all crashes; on limited-access
    corridors they are the corridor's `drive_all` people per road-edge km × km × carriageways.
 9. **Units:** all crash and people counts are 2021–2025 totals (5 years); `*_per_km_year` divides by 5.
@@ -346,8 +352,16 @@ One function scores every route (user routes now, Phase 4 reference routes later
   profiles `foot-walking`, `cycling-regular`, `driving-car`; key `ORS_API_KEY` sent only in the
   `Authorization` header (never in a URL, log or error). Alternatives are requested for every
   profile with `alternative_routes = {target_count: 3, share_factor: 0.6, weight_factor: 1.4}`
-  (up to 2 alternatives); **which profiles actually return alternatives has not been verified
-  live yet** (see the Phase log). Responses are cached in `data/raw/ors_cache/<profile>/` keyed by
+  (up to 2 alternatives). **Verified live Nov 18:** all three profiles (`foot-walking`,
+  `cycling-regular`, `driving-car`) return alternatives (3 routes each on test pairs of 1.8,
+  3.8 and ~10 km); walking alternatives can be near-duplicates (all 1.79 km on the test pair).
+- **ORS quota (verified Nov 18):** the project key's response headers report a **daily** limit of
+  200 directions requests (`X-Ratelimit-Limit: 200`), not the 2,000/day of the standard plan.
+  `routing.quota` records the last `limit/remaining/reset` values; a 429 with nothing remaining
+  is reported as `ors_quota_exhausted` immediately.
+- **Ferries:** ORS `foot-walking` routes Staten Island → Manhattan over the Staten Island Ferry
+  (8.8 km, 42 min) instead of returning "unroutable". `score_route` returns it as an ok route
+  with ~1% coverage (8.5 km off-street), flagged `low_data`. Responses are cached in `data/raw/ors_cache/<profile>/` keyed by
   profile, coordinates rounded to 5 decimals and the alternatives flag; cached routes are never
   re-requested. Throttle: 40 requests/minute (free plan); 429/5xx/network errors retried with
   backoff. ORS codes 2004/2009/2010 → `unroutable`; 401/403 → `missing_api_key` (or
@@ -360,3 +374,67 @@ One function scores every route (user routes now, Phase 4 reference routes later
 `notebooks/05_score_route.ipynb` runs the sanity cases in `crashcommute.sanity`. Each case uses
 `score_route` when ORS is usable; otherwise it scores a hand-built geometry along the same road
 (from the published segments) with `score_line`, and its `path` column says so.
+
+### App requirements: choosing origin and destination (Phase 6, recorded Nov 18)
+
+For whoever builds the app:
+
+1. **Type an address or a popular place.** Call `geocode.autocomplete(text)` while the user types
+   (it returns nothing for fewer than 3 characters; throttle keystrokes) and show the suggestions'
+   labels. When a suggestion is picked or the text is submitted, `score_route` geocodes it with
+   `geocode.geocode(text)`. **Always show the matched name back** (`query.origin.label`,
+   `query.destination.label`), because GeoSearch confidence does not separate good from bad matches.
+2. **Or click the map.** Pass the clicked point as a `(lon, lat)` tuple. `score_route` labels it with
+   `geocode.reverse_geocode(lon, lat)` (GeoSearch `/v2/reverse`, cached): the nearest address/place
+   within 250 m, otherwise **"Dropped pin (lat, lon)"**. A failed reverse lookup is never an error.
+3. **Intersections stay refused** ("X St & Y Ave", "and", "/", " at "): GeoSearch cannot resolve them
+   and returns unrelated places, so the user gets the existing `no_geocode_match` message asking for
+   an address or a place name.
+4. Points must be in NYC (bbox, then within 500 m of the street network); otherwise `outside_nyc`.
+
+Popular-place check (GeoSearch search, Nov 18): Barclays Center, Penn Station, Grand Central Terminal,
+Yankee Stadium, Columbia University, JFK Airport, Brooklyn Museum, Flushing Meadows Corona Park and
+St. George Ferry Terminal resolve to the right place. "Central Park" resolves to a point inside the
+park with an odd label ("6601 CENTRAL PARK NEAR CENTRAL PARK W"); its top autocomplete suggestion is
+the zoo's garden. With at least 9/10 correct, no ORS geocoding fallback was added.
+
+### `crash_points` (pending data)
+
+`RouteScore.crash_points` is `null` until a crash-level assignment file is published. To build it,
+publish Phase 2a's `crashes_snapped.parquet` from the same build as the published layers (its
+checksum is in `data/reports/phase2a_manifest.json`) to `data/published/`, at least with:
+`collision_id`, `element_type`, `element_id`, `outcome`, `latitude`, `longitude`, `crash_date`, `hour`,
+`time_unknown`, `severity`, `walk`, `bike`, `bike_vehicle_any`, `drive_injury`, `fatal`,
+`persons_injured`, `persons_killed`, `ped_injured`, `ped_killed`, `cyc_injured`, `cyc_killed`,
+`mot_injured`, `mot_killed`. Each point will then carry `collision_id`, `lon`/`lat`, `date`, `hour`
+(null when `time_unknown`), `severity`, `persons_injured`/`killed` and the modes it counts for.
+Limited-access crashes without coordinates can't be drawn; they would be reported as a count in
+`data_notes`.
+
+
+## Phase 4 — reference routes and percentiles
+
+Owner: Osvaldo. Code: `src/crashcommute/reference.py` (sampling, scoring, tables, publishing),
+`score.percentile_of`, notebook `06_reference_routes.ipynb`, report `data/reports/reference_routes_report.md`.
+
+- **Sampling:** random intersections from `data/published/intersections.parquet` (excluding nodes that
+  touch only limited-access roads), seed 5500. Each attempt aims at the least-filled mode and length bin
+  (destination at straight-line distance = uniform bin length / 1.3, ±15%), requests the **ORS primary
+  route** (`alternatives=False`, cached) and bins it by actual ORS length. Unroutable pairs go to a negative
+  cache (`data/raw/reference_failures.json`); routes outside all bins are discarded. Re-running replays
+  from the caches and only requests new pairs: `python -m crashcommute.reference --max-requests N`.
+  It stops at the request budget, when ORS reports ≤ 25 requests left today, or at the target.
+- **Length bins (ORS km):** walk 0.5–1, 1–2, 2–3, 3–5; bike 1–3, 3–5, 5–8, 8–12, 12–20; drive 2–5, 5–10,
+  10–15, 15–25, 25–40. **Target: 200 routes per mode** (ORS key: 200 requests/day).
+- **Eligibility:** `coverage_share >= 0.5` and not `low_data` (which includes the 5-crash rule). Reference
+  distributions use eligible reference routes only.
+- **Bin merging:** while a bin has < 50 eligible routes, merge the bin with the fewest eligible routes into
+  its adjacent bin with fewer eligible routes (ties: the shorter one). With ~50 routes per mode (Nov 18)
+  every mode collapses to one bin.
+- **Percentile:** mid-rank against the bin's 101 stored quantiles (`100 × (n_below + n_equal/2) / 101`),
+  so ties (e.g. many zero values) count half.
+
+| File in `data/published/` | Key | Contents |
+| --- | --- | --- |
+| `reference_percentiles.parquet` | `(mode, bin, metric)` | `bin_lo`, `bin_hi`, `source_bins`, `merged`, `metric` (`primary` = crashes per covered km, `injury_fatal`), `n_eligible`, `n_routes_mode`, `target_per_mode`, `provisional`, `quantiles` (101 floats, 0..100%) |
+| `reference_routes.parquet` | `route_id` | Every reference route: mode, bin, origin/destination node IDs and lon/lat, ORS `length_km`/`duration_min`, geometry (EPSG:32618), `coverage_share`, per-km metrics, crash/people counts, `low_data` + reasons, `eligible`, matched counts, hotspot IDs, corridor uses (JSON), `cache_key` |

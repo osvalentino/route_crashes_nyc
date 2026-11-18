@@ -37,7 +37,8 @@ main ──┬── valentino (Osvaldo) ──► PR ──► Osvaldo merges �
 ```
 
 - Use only the two persistent working branches: `youni` for Youni and `valentino` for Osvaldo. Keep them current with reviewed work from `main`; do not create phase-specific or task-specific branches. This is Youni's explicit workflow preference, clarified on 2026-11-13.
-- Work only within your owned phases unless the other owner agrees.
+- Ownership is a starting point, not fixed (agreed Nov 18): whoever is free picks up the next
+  task and notes it in the Phase log.
 - Each person uses their own `.env` and API keys (separate OpenRouteService keys).
 
 ### 2. Every work session
@@ -110,8 +111,8 @@ flowchart LR
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *After 2a.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS routing still to verify (key rejected in the cloud session); percentiles after 4.*
+- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Pipeline, threshold and provisional tables done Nov 18 (50 routes/mode); daily top-ups to 200/mode.*
+- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Preset commutes pending.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
@@ -276,6 +277,20 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   7. Off-street portions (greenways, park paths) are "not covered", not "safe": the dataset
      only records motor-vehicle crashes.
   - Phase 5 reads inputs only from `data/published/` (`config.PUBLISHED_DIR`).
+- **Reference routes and percentiles (Phase 4, Nov 18; details in `docs/interfaces.md`):**
+  - Reference routes come from ORS (the same router as user routes), primary route only
+    (`alternatives=False`), cached so each pair is requested once. Target **200 routes per
+    mode** while the ORS key has a 200-requests/day limit (topped up daily; 600 or 1,000 later
+    if the quota allows). Percentile tables are provisional until the target is met.
+  - Percentiles compare a route's primary metric (crashes per covered km for its mode) with
+    reference routes of the same mode and length bin; a second percentile uses injury+fatal
+    crashes per covered km. Mid-rank percentiles (ties count half).
+  - Percentiles are computed only for routes with `coverage_share >= 0.5` that are not
+    `low_data`; the reference distributions use only reference routes meeting the same rule.
+  - Every route always returns its full crash record (counts by severity, people, hourly
+    profile, hotspots, crash points when available) regardless of coverage or `low_data`.
+    Only the percentile comparison is withheld, with a data note saying the route can't be
+    fairly compared with other routes but its recorded crashes are shown.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
@@ -439,4 +454,30 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   ~1 s layer load. Tests: 279 passing, no live API calls.
 - A test bug briefly wrote fake routes into the real `data/raw/ors_cache/` (default argument bound at
   import); fixed and the polluted cache deleted.
+
+### Phase 4 reference routes and percentiles — 2026-11-18 — Osvaldo
+- Step A: no Youni commits since PR #8 (her latest, PR #7 / Phase 7 site, touches none of
+  routing/score/geocode/published/interfaces/Decisions). Recorded the flexible-ownership rule and the
+  Phase 4 decisions (ORS reference routes, eligibility, percentiles, full crash record always).
+- ORS (corrected key, header injected by the cloud proxy) works: HTTP 200. Its headers report a **daily
+  limit of 200 requests**, not 2,000; Osvaldo chose a 200-routes-per-mode target with daily top-ups.
+  `routing.quota` now records `X-Ratelimit-*`. All three profiles return alternatives (walking ones can
+  be near-identical). Staten Island → Manhattan walking is routed over the ferry (8.8 km), returned as a
+  0.7%-covered low_data route, not "unroutable". ORS requests today: 170 (5 checks, 160 sampling,
+  5 live sanity routes); 26 left at the end.
+- Sampled 150 reference routes (50 per mode, 9–14 per bin; 7 outside bins, 0 unroutable). Low-data
+  threshold: **5 primary-mode crashes** (Poisson ±45%); flags 27% of covered walk routes, 10% of bike,
+  0% of drive. Eligible: walk 36, bike 43, drive 50, so each mode is one merged bin (provisional).
+  Published `reference_percentiles.parquet` (6 rows) and `reference_routes.parquet` (150 rows) with
+  manifest entries. `score_route` fills `percentile`, `percentile_injury_fatal`, `percentile_bin`,
+  `percentile_reference_n`, `percentile_provisional`.
+- Added `geocode.reverse_geocode` (GeoSearch `/v2/reverse`, ≤250 m, else "Dropped pin (lat, lon)");
+  `score_route` labels clicked points with it. 10/10 popular places resolve near the right place
+  ("Central Park" has an odd label), so no ORS geocoding fallback was added.
+- `crash_points` added to the schema as null: needs `crashes_snapped.parquet` published (columns listed in
+  `docs/interfaces.md`).
+- **Found:** an off-street path within 20 m of a street is scored as the street. The live Hudson River
+  Greenway bike route was 96% covered by West Street and got a percentile (17.8). Proposed fix: request
+  ORS `extra_info: ["waytype"]` and treat cycleway/footway/path/ferry as off-street (needs a decision and
+  re-requesting reference routes). Brooklyn Bridge walk scores 0th percentile (bridge walk rate is low).
 

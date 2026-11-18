@@ -245,3 +245,29 @@ def test_score_route_structured_errors(layers, o, d, routes_fn, code):
 def test_score_route_invalid_mode(layers):
     out = score.score_route("west", "east", "skate", layers=layers, geocode_fn=fake_geocode, routes_fn=fake_routes)
     assert out["error"]["code"] == "invalid_input"
+
+
+def test_low_data_count_threshold(layers, monkeypatch):
+    monkeypatch.setattr(score, "LOW_DATA_MIN_CRASHES", 5)
+    r = run(layers, "bike", (0, 0), (400, 0))       # 2 bike crashes on fully covered streets
+    assert r.coverage.coverage_share == pytest.approx(1.0)
+    assert r.low_data and any("Only 2 bike crashes" in x for x in r.low_data_reasons)
+    assert r.crashes.total == 2 and r.matched.segment_ids == [1, 2]       # full record still returned
+    assert any("can't be fairly compared" in n for n in r.data_notes)
+    w = run(layers, "walk", (0, 0), (400, 0))       # 12 walk crashes -> enough
+    assert not w.low_data and not any("fairly compared" in n for n in w.data_notes)
+
+
+def test_percentiles_only_for_eligible_routes(layers):
+    import pandas as pd
+    t = pd.DataFrame([{"mode": "walk", "bin": "0.5-1 km", "bin_lo": 0.0, "bin_hi": 1.0, "metric": m,
+                       "n_eligible": 60, "provisional": True, "quantiles": list(np.linspace(0, 60, 101))}
+                      for m in ("primary", "injury_fatal")])
+    ok = run(layers, "walk", (0, 0), (400, 0))
+    score._fill_percentiles(ok, "walk", t)
+    assert ok.percentile is not None and ok.percentile_bin == "0.5-1 km" and ok.percentile_reference_n == 60
+    assert ok.percentile_injury_fatal is not None and ok.percentile_provisional
+    low = run(layers, "walk", (0, 0), (200, 0), (200, -200))   # ~50% covered -> may be eligible; force low
+    low.low_data = True
+    score._fill_percentiles(low, "walk", t)
+    assert low.percentile is None and low.percentile_bin is None

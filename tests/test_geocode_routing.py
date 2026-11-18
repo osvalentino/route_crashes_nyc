@@ -8,7 +8,8 @@ from crashcommute import geocode, routing
 
 
 class FakeResponse:
-    def __init__(self, status=200, payload=None, text=""):
+    def __init__(self, status=200, payload=None, text="", headers=None):
+        self.headers = headers or {}
         self.status_code = status
         self._payload = payload
         self.text = text or json.dumps(payload)
@@ -72,8 +73,8 @@ def test_geocode_best_match_and_cache():
 
 
 def test_geocode_coordinates_skip_lookup_and_outside_nyc():
-    r = geocode.geocode((-73.99, 40.73), session=FakeSession([]))
-    assert r.source == "coordinates" and r.confidence is None
+    r = geocode.geocode((-73.99, 40.73), session=FakeSession([FakeResponse(503, {})] * 3))
+    assert r.source == "coordinates" and r.confidence is None and r.label == "Dropped pin (40.73000, -73.99000)"
     with pytest.raises(geocode.GeocodeError) as e:
         geocode.geocode((-75.16, 39.95))  # Philadelphia
     assert e.value.code == "outside_nyc"
@@ -195,3 +196,42 @@ def test_intersection_query_rejected_without_http():
     with pytest.raises(geocode.GeocodeError) as e:
         geocode.geocode("Chambers Street & West Street", session=FakeSession([]))
     assert e.value.code == "no_geocode_match" and "intersection" in e.value.message.lower()
+
+
+def test_quota_headers_recorded_and_exhaustion_detected(monkeypatch):
+    monkeypatch.setattr(routing, "quota", {})
+    ok = FakeResponse(200, ors_payload(1), headers={"x-ratelimit-limit": "200", "x-ratelimit-remaining": "57",
+                                                    "x-ratelimit-reset": "1795060693"})
+    routing.get_routes((-73.99, 40.73), (-73.98, 40.74), "walk", api_key="k", session=FakeSession([ok]))
+    assert routing.quota == {"limit": 200, "remaining": 57, "reset": 1795060693}
+    spent = FakeResponse(429, {"error": "Rate limit exceeded"}, headers={"x-ratelimit-remaining": "0"})
+    sess = FakeSession([spent])
+    with pytest.raises(routing.RoutingError) as e:
+        routing.get_routes((-73.99, 40.73), (-73.97, 40.75), "walk", api_key="k", session=sess)
+    assert e.value.code == "ors_quota_exhausted" and len(sess.calls) == 1   # no wasted retries
+
+
+def rev_feature(label, dist_km):
+    f = feature(-73.9848, 40.7581, label)
+    f["properties"]["distance"] = dist_km
+    return f
+
+
+def test_reverse_geocode_label_cache_and_dropped_pin():
+    sess = FakeSession([FakeResponse(200, {"features": [rev_feature("1540 B'WAY, New York, NY, USA", 0.058)]})])
+    r = geocode.reverse_geocode(-73.9855, 40.7580, session=sess)
+    assert r.label == "1540 B'WAY, New York, NY, USA" and (r.lon, r.lat) == (-73.9855, 40.758)   # clicked point kept
+    assert sess.calls[0][1].endswith("/v2/reverse")
+    assert sess.calls[0][2]["params"] == {"point.lat": 40.758, "point.lon": -73.9855, "size": 1}
+    assert geocode.reverse_geocode(-73.9855, 40.7580, session=FakeSession([])).label == r.label   # cached
+    far = geocode.reverse_geocode(-74.03, 40.70, session=FakeSession(
+        [FakeResponse(200, {"features": [rev_feature("1 BUCKING ISLAND", 0.889)]})]))
+    assert far.label == "Dropped pin (40.70000, -74.03000)"
+    none = geocode.reverse_geocode(-73.95, 40.75, session=FakeSession([FakeResponse(200, {"features": []})]))
+    assert none.label.startswith("Dropped pin")
+
+
+def test_geocode_tuple_uses_reverse_label():
+    sess = FakeSession([FakeResponse(200, {"features": [rev_feature("5 UNION SQUARE, New York, NY, USA", 0.01)]})])
+    r = geocode.geocode((-73.9917, 40.7357), session=sess)
+    assert r.label == "5 UNION SQUARE, New York, NY, USA" and r.source == "coordinates"

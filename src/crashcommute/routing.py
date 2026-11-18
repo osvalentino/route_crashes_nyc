@@ -75,6 +75,24 @@ class _Throttle:
 
 _throttle = _Throttle(REQUESTS_PER_MINUTE)
 request_count = 0  # live (non-cached) requests made by this process
+# Last X-Ratelimit-* values ORS returned: {"limit": int, "remaining": int, "reset": epoch seconds}.
+# The key used in Phase 4 has a DAILY directions limit of 200 (not the 2,000 documented for
+# the standard plan); callers that spend many requests should watch quota["remaining"].
+quota: dict = {}
+
+
+def _record_quota(resp) -> None:
+    headers = getattr(resp, "headers", None) or {}
+    out = {}
+    for k in ("limit", "remaining", "reset"):
+        v = headers.get(f"x-ratelimit-{k}") or headers.get(f"X-Ratelimit-{k.title()}")
+        if v is not None:
+            try:
+                out[k] = int(float(v))
+            except ValueError:
+                pass
+    if out:
+        quota.update(out)
 
 
 def cache_key(profile: str, origin: tuple[float, float], dest: tuple[float, float], alternatives: bool) -> str:
@@ -152,6 +170,7 @@ def get_routes(origin_lonlat, dest_lonlat, mode: str, alternatives: bool = True,
             last = f"{type(exc).__name__}"
             time.sleep(2 * 2 ** attempt)
             continue
+        _record_quota(resp)
         status = resp.status_code
         if status == 200:
             data = resp.json()
@@ -172,7 +191,7 @@ def get_routes(origin_lonlat, dest_lonlat, mode: str, alternatives: bool = True,
             raise RoutingError("unroutable", "No route was found between these places for this travel mode.",
                                detail=f"ORS {code}: {msg}")
         if status == 429:
-            if "quota" in msg.lower() or "daily" in msg.lower():
+            if "quota" in msg.lower() or "daily" in msg.lower() or quota.get("remaining") == 0:
                 raise RoutingError("ors_quota_exhausted", "The routing service's daily limit has been reached. Try again tomorrow.",
                                    detail=f"HTTP 429: {msg}")
             last = "HTTP 429 rate limit"
