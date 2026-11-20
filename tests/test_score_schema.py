@@ -29,7 +29,10 @@ def test_stub_has_hotspot_route_and_low_data_route():
     assert routes[1]["percentile"] is None and routes[1]["percentile_bin"] is None
     assert routes[1]["crashes"]["total"] > 0 and any("fairly compared" in n for n in routes[1]["data_notes"])
     for r in routes:
-        assert r["crash_points"] is None   # until crash-level data is published
+        assert isinstance(r["crash_points"], list)   # published Nov 20 (Phase 5 part 3)
+        for c in r["crash_points"]:
+            assert set(c) == {"collision_id", "lon", "lat", "date", "hour", "severity", "persons_injured",
+                              "persons_killed", "modes"} and "walk" in c["modes"]
         assert r["geometry"]["type"] == "LineString"
         assert len(r["hourly"]["counts"]) == 24
         lon, lat = r["geometry"]["coordinates"][0]

@@ -148,3 +148,57 @@ def test_wide_boulevard_chains_across_service_roads():
     north, south = walk(L, (0, 31), (400, 31)), walk(L, (0, -31), (400, -31))
     assert north.matched.segment_ids == south.matched.segment_ids == [1, 2, 3, 4]
     assert north.crashes.total == south.crashes.total == 10
+
+
+def _layers_from(segs):
+    nodes = gpd.GeoDataFrame(columns=["node_id", "all_limited_access", *COUNTS, "geometry"], geometry="geometry", crs=CRS)
+    hot = gpd.GeoDataFrame(columns=["hotspot_id", "name", "injury_crashes", "parameter_sensitive", "diffuse_extent",
+                                    "longitude", "latitude", "geometry"], geometry="geometry", crs=CRS)
+    return score.build_layers(gpd.GeoDataFrame(segs, crs=CRS), nodes,
+                              pd.DataFrame(columns=["element_type", "element_id", "mode", "hour", "count"]),
+                              pd.DataFrame(columns=["la_corridor", "mode"]), hot)
+
+
+def test_chaining_has_no_total_width_cap():
+    # four carriageways 40 m apart span 120 m; the sidewalk sits 5 m outside the first one,
+    # so the last is 125 m away (beyond the first 120 m search window). A fifth one 45 m further is not chained.
+    ys = [0, 40, 80, 120]
+    segs = [seg(i + 1, (0, y), (400, y), "GRAND CONCOURSE", walk=i + 1) for i, y in enumerate(ys)]
+    segs.append(seg(9, (0, 165), (400, 165), "GRAND CONCOURSE", walk=100))
+    L = _layers_from(segs)
+    r = walk(L, (0, -5), (400, -5))
+    assert r.matched.segment_ids == [1, 2, 3, 4] and r.crashes.total == 10
+    far = walk(L, (0, 170), (400, 170))          # from the other side the gap of 45 m stops the chain
+    assert far.matched.segment_ids == [9]
+
+
+# --------------------------------------------------------------------------- #
+# Policy v4: bike cycleways (ORS waytype 6) beside a street
+# --------------------------------------------------------------------------- #
+def bike(L, *xy, code=6):
+    return score.score_line(ll(*xy), "bike", L, waytypes=[[0, len(xy) - 1, code]])
+
+
+def test_cycleway_beside_street_takes_the_street(layers):
+    r = bike(layers, (0, 20), (400, 20))
+    assert r.matched.segment_ids == [1, 2] and r.coverage.coverage_share == pytest.approx(1.0)
+    assert r.coverage.not_covered_km["independent_path"] == 0
+    assert sidewalk_fallback.BIKE_LANE_NOTE in r.data_notes
+
+
+def test_cycleway_without_street_or_on_bridge_stays_uncovered(layers):
+    park = bike(layers, (0, 640), (400, 640))
+    assert park.coverage.coverage_share == 0 and park.coverage.not_covered_km["independent_path"] == pytest.approx(.4, abs=.001)
+    bridge = bike(layers, (0, 908), (400, 908))
+    assert bridge.coverage.coverage_share == 0 and not bridge.matched.corridors and not bridge.matched.segment_ids
+
+
+def test_cycleway_explicit_links_take_precedence(layers):
+    L = copy(layers)
+    line = LineString([(X0, Y0 + 20), (X0 + 400, Y0 + 20)])
+    L.footways = gpd.GeoDataFrame([
+        {"source_way_id": 1, "kind": "source", "segment_id": None, "node_id": None, "geometry": line},
+        {"source_way_id": 1, "kind": "sidewalk", "segment_id": 1, "node_id": None, "geometry": line}],
+        geometry="geometry", crs=CRS)
+    r = bike(L, (0, 20), (400, 20))
+    assert r.matched.segment_ids == [1] and sidewalk_fallback.BIKE_LANE_NOTE not in r.data_notes

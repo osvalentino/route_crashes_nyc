@@ -116,18 +116,89 @@
       }
     },
     {
+      "path": "data/published/crashes_snapped.parquet",
+      "source_path": "recreated by crashcommute.crashes_snapped",
+      "source_manifest": "data/reports/crashes_snapped_verification.md",
+      "bytes": 10624059,
+      "rows": 399498,
+      "sha256": "440af49de1c0e852bdc31dbf31b9841a0c53020a0befd45075a40866057d28f4",
+      "published_at": "2026-11-20T03:44:27+00:00",
+      "phase": "5",
+      "radius_m": 25,
+      "base_inputs": {
+        "segments.parquet": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01",
+        "intersections.parquet": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0",
+        "segments_crashes.parquet": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b",
+        "intersections_crashes.parquet": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2",
+        "hourly_crashes.parquet": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+      },
+      "verified": [
+        {
+          "check": "segments_crashes: element ids",
+          "ok": true,
+          "detail": "83,133 elements"
+        },
+        {
+          "check": "segments_crashes: 34 count columns",
+          "ok": true,
+          "detail": "all equal"
+        },
+        {
+          "check": "intersections_crashes: element ids",
+          "ok": true,
+          "detail": "47,223 elements"
+        },
+        {
+          "check": "intersections_crashes: 34 count columns",
+          "ok": true,
+          "detail": "all equal"
+        },
+        {
+          "check": "hourly_crashes",
+          "ok": true,
+          "detail": "536,855 rows"
+        },
+        {
+          "check": "outcome node",
+          "ok": true,
+          "detail": "219,222 (Phase 2a log 219,222)"
+        },
+        {
+          "check": "outcome segment",
+          "ok": true,
+          "detail": "180,276 (Phase 2a log 180,276)"
+        },
+        {
+          "check": "outcome limited_access",
+          "ok": true,
+          "detail": "47,770 (Phase 2a log 47,770)"
+        },
+        {
+          "check": "outcome unsnapped",
+          "ok": true,
+          "detail": "2,341 (Phase 2a log 2,341)"
+        }
+      ],
+      "ties": {
+        "note": "Crashes exactly equidistant (< 1e-6 m) from two or more segments under the Phase 2a rule (sitting on a shared segment endpoint) were assigned to the tied segment that reproduces the published segment and hourly counts exactly (0/1 integer program, fewest moves). No other crash was moved.",
+        "exact_ties": 4681,
+        "moved": 128,
+        "tolerance_m": 1e-06
+      }
+    },
+    {
       "path": "data/published/reference_percentiles.parquet",
       "source_path": "data/processed/reference_percentiles.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 14014,
+      "bytes": 13856,
       "rows": 6,
-      "sha256": "d6e32ddd074f62c1b9bfe9a4367058a1ef6dc0d09e1a26797bf9a5cf2cc25115",
-      "published_at": "2026-11-20T01:54:56+00:00",
+      "sha256": "4e7f1dfa2ae0702a56a53272a4b92bdce71c093522027ae7037046b6d0fad367",
+      "published_at": "2026-11-20T03:52:29+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v3",
+      "scoring_policy": "waytype-parent-links-v4",
       "source_sha256": {
-        "score.py": "472ec308c4de6c3a93235c06b5cbe3112fe9868c6574e142e5eb80603339201a",
-        "route_types.py": "cd30468417732ee413c0917a13ee93e1a982ff9da2defef3846b6d7cb6492399",
+        "score.py": "9a1cd073d3e0be7da1aa42be85f486edd34b61356640f37e19878051215f0f28",
+        "route_types.py": "f5358516811aa52d1f00f9894cb852fa27a941eda5d76eddc7169108b34beb74",
         "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
         "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
@@ -138,15 +209,15 @@
       "path": "data/published/reference_routes.parquet",
       "source_path": "data/processed/reference_routes.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 884438,
-      "rows": 291,
-      "sha256": "a6ca54d5731b4dedf446ed0b1361a7426f6da7f17a0c6e8ff9a0aeeed09d03a3",
-      "published_at": "2026-11-20T01:54:56+00:00",
+      "bytes": 906459,
+      "rows": 299,
+      "sha256": "16210c3a17ec783a8d019aa378dfa9322d902d1bfa7f363c158a994710810660",
+      "published_at": "2026-11-20T03:52:29+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v3",
+      "scoring_policy": "waytype-parent-links-v4",
       "source_sha256": {
-        "score.py": "472ec308c4de6c3a93235c06b5cbe3112fe9868c6574e142e5eb80603339201a",
-        "route_types.py": "cd30468417732ee413c0917a13ee93e1a982ff9da2defef3846b6d7cb6492399",
+        "score.py": "9a1cd073d3e0be7da1aa42be85f486edd34b61356640f37e19878051215f0f28",
+        "route_types.py": "f5358516811aa52d1f00f9894cb852fa27a941eda5d76eddc7169108b34beb74",
         "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
         "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
@@ -157,12 +228,12 @@
       "path": "data/published/preset_commutes.json",
       "source_path": "crashcommute.presets.build / refresh_offline",
       "source_manifest": "notebooks/08_phase5_part2.ipynb",
-      "bytes": 803059,
+      "bytes": 3836705,
       "rows": 12,
-      "sha256": "21ca57aa1ec12d47f7fce80e2a5dac9f8954cd5af09ed3c1b28b1b941cb9ef61",
-      "published_at": "2026-11-20T01:55:30+00:00",
+      "sha256": "5893b378476b70ca4310c51f9154077f9cb2564eba4b20ef349b3ac06f3b9744",
+      "published_at": "2026-11-20T03:52:49+00:00",
       "phase": "5",
-      "scoring_policy": "waytype-parent-links-v3"
+      "scoring_policy": "waytype-parent-links-v4"
     }
   ]
 }

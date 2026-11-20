@@ -281,7 +281,7 @@ plain JSON-serializable `dict` that validates with `score.from_dict()`. Errors a
 | `percentile_injury_fatal` | float or null | Same for `injury_fatal_per_km` |
 | `percentile_reference_n` | int or null | Eligible reference routes in that bin |
 | `percentile_provisional` | bool or null | True while the reference sample is below target or the bin has < 50 eligible routes |
-| `crash_points` | null | Individual crashes on the route; **null until crash-level data is published** (see below) |
+| `crash_points` | list of objects or null | Crashes counting toward the route's primary metric on its matched surface elements (see Phase 5 part 3); null only if `crashes_snapped.parquet` is not published |
 | `data_notes` | list of str | Plain-language caveats the app should display |
 
 ### Scoring rules (`score_line(route_geometry, mode)`)
@@ -398,7 +398,7 @@ St. George Ferry Terminal resolve to the right place. "Central Park" resolves to
 park with an odd label ("6601 CENTRAL PARK NEAR CENTRAL PARK W"); its top autocomplete suggestion is
 the zoo's garden. With at least 9/10 correct, no ORS geocoding fallback was added.
 
-### `crash_points` (pending data; Nov 20 recreation did not verify, see Phase 5 part 2)
+### `crash_points` (superseded: published Nov 20, see Phase 5 part 3)
 
 `RouteScore.crash_points` is `null` until a crash-level assignment file is published. To build it,
 publish Phase 2a's `crashes_snapped.parquet` from the same build as the published layers (its
@@ -625,8 +625,8 @@ not tagged bridge/tunnel.
    street)." and, for crossings, "Street crossings take the crashes recorded at the intersection they
    cross."
 
-Known limit: a park walkway that runs within 15 m of a parallel street (e.g. the Hudson River Park
-walkway beside West St) is treated as that street's sidewalk; see notebook 08.
+A park walkway that runs within 15 m of a parallel street (e.g. the Hudson River Park walkway beside West
+St) is treated as that street's sidewalk; confirmed as intended behaviour on Nov 20 (Phase 5 part 3).
 
 ### `crashes_snapped` recreation (`crashes_snapped.py`)
 
@@ -659,4 +659,70 @@ presets.load_preset("bike-williamsburg-union-square")["result"]   # ScoreResult 
 
 Both read only the published file. `presets.build()` (≈12 ORS requests, cached) creates it;
 `presets.refresh_offline()` re-scores it from the stored routes and runs after every reference rebuild.
+
+
+## Phase 5 part 3 — Nov 20 (Osvaldo): chaining, bike lanes (v4), crash points
+
+Current scoring policy: **`waytype-parent-links-v4`**. Tables built with v3 or older are refused.
+
+### Chaining across wide streets (confirmed decision)
+
+The street a sidewalk (or, from v4, a bike lane) piece takes is every same-named parallel carriageway chained
+across the cross-section, **each within 40 m of the last, with no total width cap** (the search window grows
+until no further carriageway is within 40 m). Both sides of the road count, including every carriageway and
+service road of wide roads. City-wide, the widest chains are Queens Blvd (67 m, 5 carriageways), East Fordham
+Rd (66 m, 4), Shore Pkwy (63 m, 3), Bruckner Blvd (62 m, 4) and Hillside Ave (58 m, 4); the 20 widest are in
+notebook 09. **Park walkways beside a street** (within 15 m and parallel) count as that street's sidewalk:
+intended behaviour.
+
+### Bike lanes beside a street (policy v4)
+
+The same rule applies to **bike** routes on ORS waytype **6** (cycleway) pieces: a cycleway within 15 m of, and
+within 20° of, a non-limited-access surface street takes that street (same naming, chaining, crossing,
+deduplication, 50%-segment and hotspot rules as sidewalks), so it counts that street's bike crashes. Explicit
+links (`footway_links`) are tried first and win. Cycleway pieces within 15 m of a limited-access bridge or tunnel
+keep the bridge rules (they stay uncovered, as before); cycleways with no street within 15 m stay uncovered
+(`independent_path`). Data note: "Bike lanes beside a street take the cyclist crashes recorded on that street,
+including at crossings."
+
+Also fixed in this release: the segment check for sidewalk/bike-lane-matched segments used
+`buffer(unary_union(projected pieces + road pieces))`, which on long routes could lose the road-piece area
+(GEOS robustness). It now uses the identical set `buffer(projected) ∪ buffer(road pieces)`; 4 of 299
+reference routes (walking) gained one matched segment.
+
+### Crash points (`data/published/crashes_snapped.parquet`)
+
+Recreated with `python -m crashcommute.crashes_snapped --publish`: the Phase 2a assignment on the published
+layers, then **tie reconciliation**: only crashes exactly equidistant (< 1e-6 m) from two or more segments
+under the Phase 2a rule (4,681 crashes, sitting on shared segment endpoints) may move, and a 0/1 integer program
+per group of tied segments chooses the split that reproduces `segments_crashes`, `intersections_crashes` and
+`hourly_crashes` exactly with the fewest moves (128 moved). Where tied crashes are identical in every published
+count, which of them sits on which segment is not identifiable. The manifest entry records the tie note.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `collision_id` | str | Crash ID (`h9gi-nx95`) |
+| `element_type`, `element_id` | str, int | `intersection` (node_id) or `segment` (segment_id) |
+| `outcome` | category | Phase 2a outcome (`node`, `segment_name_match`, `segment_nearest`) |
+| `latitude`, `longitude` | float | Recorded crash location (EPSG:4326) |
+| `crash_date`, `hour`, `time_unknown` | date, int8, bool | `hour` is meaningless when `time_unknown` |
+| `severity` | category | `fatal` / `injury` / `pdo` |
+| `walk`, `bike`, `bike_vehicle_any`, `drive_injury`, `fatal` | bool | Mode flags (Phase 2a definitions) |
+| `persons_*`, `ped_*`, `cyc_*`, `mot_*` | int16 | People injured/killed |
+
+399,498 rows (surface elements only), 10.6 MB. `score.load_layers` reads it after checking the manifest
+checksum. **`RouteScore.crash_points`** lists the crashes that count toward the route's primary metric (walk:
+`walk`; bike: `bike`; drive: all) on its matched segments and intersections, including sidewalk- and
+bike-lane-matched ones, sorted by date: `collision_id`, `lon`, `lat`, `date` (YYYY-MM-DD), `hour` (null if
+`time_unknown`), `severity`, `persons_injured`, `persons_killed`, `modes` (subset of `walk`, `bike`, `drive`).
+The count equals the route's surface-street primary crashes. Limited-access expected crashes (corridor rates)
+are not drawn; a data note gives their number. Sizes: longest drive reference route (39.6 km) 315 points, 90 KB
+of JSON; longest bike reference route (19.7 km) 695 points, 184 KB; largest preset result (St. George → Brooklyn
+Borough Hall, 3 routes) 2,708 points, 608 KB.
+
+### Presets
+
+`walk-jackson-heights-elmhurst` (0.49 km, below the shortest bin) was replaced by
+`walk-jackson-heights-queens-center` (Jackson Heights–Roosevelt Av station coordinates → Queens Center Mall,
+2.3 km). All presets carry `crash_points`; `preset_commutes.json` is 3.8 MB.
 

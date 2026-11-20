@@ -269,11 +269,11 @@ def test_offline_rebuild_makes_no_requests(grid_nodes, fake_router, tmp_path, mo
 def test_tables_refuse_other_scoring_policy():
     ref = pd.DataFrame({"mode": ["walk"], "bin_lo": [0.5], "bin_hi": [1.5], "eligible": [True],
                         "crashes_per_km": [1.0], "injury_fatal_per_km": [1.0],
-                        "scoring_policy": ["waytype-parent-links-v2"]})
+                        "scoring_policy": ["waytype-parent-links-v3"]})
     with pytest.raises(ValueError):
         reference.build_percentile_table(ref)
     old = pd.DataFrame([{"mode": "walk", "bin_lo": 0.5, "bin_hi": 5, "metric": "primary", "n_eligible": 80,
-                         "scoring_policy": "waytype-parent-links-v2", "matching_context": "c", "bin": "0.5-5 km",
+                         "scoring_policy": "waytype-parent-links-v3", "matching_context": "c", "bin": "0.5-5 km",
                          "provisional": True, "quantiles": list(range(101))}])
     assert score.percentile_row("walk", 1.0, table=old, matching_context="c") is None
-    assert score.route_types.POLICY_VERSION == "waytype-parent-links-v3"
+    assert score.route_types.POLICY_VERSION == "waytype-parent-links-v4"

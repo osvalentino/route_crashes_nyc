@@ -194,12 +194,19 @@ presets.list_presets()                        # 12 fixed commutes, no network
 presets.load_preset("walk-penn-grand-central")  # full score_route result (all ORS alternatives)
 ```
 
-`data/published/preset_commutes.json` holds the presets' routes, scores, hotspots, notes and percentiles,
-so the website and app never need live routing. Walking routes on sidewalks take the crashes of the street
-beside them (scoring policy `waytype-parent-links-v3`, `crashcommute.sidewalk_fallback`).
-`python -m crashcommute.crashes_snapped --publish` recreates the crash-to-street assignment and publishes
-crash points only if it reproduces the published Phase 2a counts exactly (it did not on Nov 20; see
-`data/reports/crashes_snapped_verification.md`).
+`data/published/preset_commutes.json` holds the presets' routes, scores, hotspots, notes, percentiles and
+crash points, so the website and app never need live routing. Walking routes on sidewalks and bike routes on
+protected bike lanes take the crashes of the street beside them, across all its carriageways (scoring policy
+`waytype-parent-links-v4`, `crashcommute.sidewalk_fallback`).
+
+```bash
+python -m crashcommute.crashes_snapped --publish
+```
+
+recreates the crash-to-street assignment on the published network, reconciles crashes that sit exactly on a
+shared segment endpoint (equal distance to two segments) so the counts reproduce the published Phase 2a tables
+exactly, and publishes `data/published/crashes_snapped.parquet`, which fills each route's `crash_points`. See
+[notebook 09](notebooks/09_phase5_part3.ipynb) and `data/reports/crashes_snapped_verification.md`.
 
 
 ### Rebuild reference scores after the path-matching correction

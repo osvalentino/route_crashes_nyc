@@ -1,7 +1,8 @@
-"""Walking sidewalk / crossing geometric fallback (scoring policy ``waytype-parent-links-v3``).
+"""Sidewalk / bike-lane / crossing geometric fallback (scoring policy ``waytype-parent-links-v4``).
 
-Used only by :func:`crashcommute.score.score_line`, for WALK routes, on ORS waytype 7
-(footway) pieces that Youni's explicit links (``footway_links``) do not resolve. Explicit links
+Used only by :func:`crashcommute.score.score_line`: for WALK routes on ORS waytype 7 (footway) pieces
+(v3), and for BIKE routes on ORS waytype 6 (cycleway) pieces (v4, protected bike lanes), that
+Youni's explicit links (``footway_links``) do not resolve. The rules below are identical for both. Explicit links
 always take precedence. Unknown type 0, paths, cycleways, steps, ferries and pieces on
 limited-access bridges/tunnels are never handled here.
 
@@ -36,7 +37,7 @@ import shapely
 SIDEWALK_M = 15.0          # candidate street distance
 SIDEWALK_ANGLE = 20.0      # max angle between piece and street (degrees)
 STREET_M = 40.0            # same-named parallel segments within this distance join the street
-CROSS_SECTION_M = 120.0    # search half-width for chaining carriageways across a wide street
+CROSS_SECTION_M = 120.0    # first search half-width for chaining; widened as needed (no total width cap)
 CROSS_SECTION_ALONG_M = 15.0  # a chained carriageway must be crossed by the piece's perpendicular
 NAME_RATIO = 2.0           # nearest differently-named street must be >= 2x farther
 CROSSING_MAX_M = 30.0      # crossings are short footway edges
@@ -46,6 +47,7 @@ TANGENT_M = 3.0            # half-window for a street's local direction
 
 SIDEWALK_NOTE = "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street)."
 CROSSING_NOTE = "Street crossings take the crashes recorded at the intersection they cross."
+BIKE_LANE_NOTE = "Bike lanes beside a street take the cyclist crashes recorded on that street, including at crossings."
 
 
 def _truthy(v) -> bool:
@@ -105,6 +107,41 @@ def _street_dirs(geoms: np.ndarray, pts: np.ndarray) -> np.ndarray:
 def _angles(u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Acute angle (degrees) between undirected directions."""
     return np.degrees(np.arccos(np.clip(np.abs((u * v).sum(axis=1)), 0, 1)))
+
+
+def _chain(street, taken: set, lo: float, hi: float) -> tuple[float, float]:
+    """Add same-named parallel carriageways crossed by the perpendicular (``along`` <= 15 m) whose
+    lateral offset is within 40 m of the band already taken; repeat until nothing joins."""
+    grew = True
+    while grew:
+        grew = False
+        for _d, s, lat, al in street:
+            if s in taken or al > CROSS_SECTION_ALONG_M:
+                continue
+            if lo - STREET_M <= lat <= hi + STREET_M:
+                taken.add(s)
+                lo, hi = min(lo, lat), max(hi, lat)
+                grew = True
+    return lo, hi
+
+
+def _cross_section(surface, ok, names, shared, mid, direction, radius):
+    """(dist, positional index, lateral, along) of same-named parallel streets within ``radius``."""
+    pt = shapely.points(mid)
+    si = surface.sindex.query(pt, predicate="dwithin", distance=radius)
+    si = np.array([s for s in si if ok[s] and names[s] & shared], dtype=int)
+    if len(si) == 0:
+        return []
+    g = surface.geometry.values[si]
+    pts = np.full(len(si), pt)
+    ang = _angles(np.repeat(direction[None, :], len(si), axis=0), _street_dirs(g, pts))
+    foot = shapely.get_coordinates(shapely.line_interpolate_point(g, shapely.line_locate_point(g, pts)))
+    rel = foot - mid
+    along = np.abs(rel @ direction)
+    lateral = rel[:, 0] * -direction[1] + rel[:, 1] * direction[0]
+    dist = shapely.distance(g, pt)
+    return [(float(d), int(s), float(l), float(a)) for d, s, l, a, par in
+            zip(dist, si, lateral, along, ang <= SIDEWALK_ANGLE) if par]
 
 
 def resolve(a: np.ndarray, b: np.ndarray, pieces: np.ndarray, edge_of_piece: np.ndarray,
@@ -198,16 +235,16 @@ def resolve(a: np.ndarray, b: np.ndarray, pieces: np.ndarray, edge_of_piece: np.
             taken = {s for d, s, _, _ in street if d <= STREET_M}
             lats = [lat for d, s, lat, _ in street if d <= STREET_M]
             lo, hi = min(lats), max(lats)
-            grew = True
-            while grew:  # chain carriageways across the cross-section, <= 40 m apart
-                grew = False
-                for d, s, lat, al in street:
-                    if s in taken or al > CROSS_SECTION_ALONG_M:
-                        continue
-                    if lo - STREET_M <= lat <= hi + STREET_M:
-                        taken.add(s)
-                        lo, hi = min(lo, lat), max(hi, lat)
-                        grew = True
+            lo, hi = _chain(street, taken, lo, hi)
+            radius = CROSS_SECTION_M
+            while hi + STREET_M > radius or -lo + STREET_M > radius:
+                # The chain may continue beyond the search window: widen it and chain again.
+                radius *= 2
+                more = _cross_section(surface, ok, names, shared, mids[rem[p]], dirs[rem[p]], radius)
+                before = len(taken)
+                lo, hi = _chain(more, taken, lo, hi)
+                if len(taken) == before:
+                    break
             chosen = sorted({int(seg_ids[s]) for s in taken})
         else:  # a single unnamed street
             chosen = [seg_ids[s1]]

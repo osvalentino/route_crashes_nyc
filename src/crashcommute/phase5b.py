@@ -158,3 +158,95 @@ def cycleway_diagnostic(ref: pd.DataFrame, layers=None) -> pd.DataFrame:
 def geometry_ll(ref_row) -> dict:
     g = gpd.GeoSeries([ref_row.geometry], crs=config.CRS_ANALYSIS).to_crs(config.CRS_LATLON).iloc[0]
     return mapping(g)
+
+
+def chain_from_segment(L, pos: int) -> tuple[list[int], float]:
+    """Positional indexes of the carriageways a sidewalk beside surface segment ``pos`` would chain to,
+    and the centreline-to-centreline width across them (m). Same rule as the sidewalk fallback."""
+    ok, names = sidewalk_fallback.prepare(L.surface)
+    g = L.surface.geometry.values[pos]
+    mid = np.asarray(g.interpolate(0.5, normalized=True).coords[0])
+    p0 = np.asarray(g.interpolate(max(g.length / 2 - 3, 0)).coords[0])
+    p1 = np.asarray(g.interpolate(min(g.length / 2 + 3, g.length)).coords[0])
+    d = sidewalk_fallback._unit((p1 - p0)[None, :])[0]
+    shared = names[pos]
+    taken, lo, hi = {pos}, 0.0, 0.0
+    radius = sidewalk_fallback.CROSS_SECTION_M
+    while True:
+        street = sidewalk_fallback._cross_section(L.surface, ok, names, shared, mid, d, radius)
+        lo, hi = sidewalk_fallback._chain(street, taken, lo, hi)
+        if hi + sidewalk_fallback.STREET_M <= radius and -lo + sidewalk_fallback.STREET_M <= radius:
+            return sorted(taken), hi - lo
+        radius *= 2
+
+
+def widest_chains(L=None, top: int = 20, sample: int | None = None) -> pd.DataFrame:
+    """The ``top`` widest chained streets city-wide (one row per street name and borough, at its widest point)."""
+    L = L or score.get_layers()
+    ok, names = sidewalk_fallback.prepare(L.surface)
+    cand = [i for i in range(len(L.surface)) if ok[i] and names[i]]
+    if sample:
+        cand = cand[:sample]
+    rows = []
+    for i in cand:
+        taken, width = chain_from_segment(L, i)
+        if len(taken) > 1:
+            rows.append({"pos": i, "width_m": round(width, 1), "carriageways": len(taken),
+                         "segment_ids": [int(L.surface["segment_id"].iloc[t]) for t in taken]})
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    df["name"] = [str(L.surface["name"].iloc[i]) for i in df["pos"]]
+    mids = gpd.GeoSeries(L.surface.geometry.iloc[df["pos"].to_numpy()].interpolate(0.5, normalized=True).values,
+                         crs=config.CRS_ANALYSIS)
+    boroughs = gpd.read_file(config.RAW_DIR / "borough_boundaries.geojson").to_crs(config.CRS_ANALYSIS)
+    bcol = next(c for c in ("boroname", "BoroName", "boro_name") if c in boroughs)
+    j = gpd.sjoin_nearest(gpd.GeoDataFrame(geometry=mids.values, crs=config.CRS_ANALYSIS), boroughs[[bcol, "geometry"]],
+                          how="left")
+    df["borough"] = j.groupby(level=0)[bcol].first().reindex(range(len(df))).to_numpy()
+    best = df.sort_values("width_m", ascending=False).drop_duplicates(["name", "borough"])
+    return best.head(top).reset_index(drop=True)[["name", "borough", "width_m", "carriageways", "segment_ids", "pos"]]
+
+
+def as_v3_bike(waytypes):
+    """v3 treated cycleways (6) like every other independent path type; relabelling 6 -> 4 reproduces it."""
+    if waytypes is None:
+        return None
+    return [[s, e, 4 if c == 6 else c] for s, e, c in waytypes]
+
+
+def bike_v3_v4(ref: pd.DataFrame, layers=None) -> pd.DataFrame:
+    """Per bike reference route: coverage, crashes per covered km and eligibility under v3 and v4."""
+    L = layers or score.get_layers()
+    rows = []
+    for r in ref[ref["mode"].eq("bike")].itertuples():
+        g, wt = geometry_ll(r), json.loads(r.waytypes_json or "null")
+        out = {"route_id": r.route_id, "length_km": r.length_km}
+        for tag, w in (("v3", as_v3_bike(wt)), ("v4", wt)):
+            s = score.score_line(g, "bike", L, waytypes=w)
+            out[f"coverage_{tag}"] = s.coverage.coverage_share
+            out[f"crashes_per_km_{tag}"] = s.metrics.crashes_per_km
+            out[f"eligible_{tag}"] = bool(s.coverage.coverage_share >= score.LOW_DATA_COVERAGE
+                                          and reference.type_metadata_complete(g, wt)
+                                          and reference.bin_of("bike", float(r.length_km)) is not None)
+        rows.append(out)
+    return pd.DataFrame(rows)
+
+
+def plot_crash_points(ax, rt: dict, title: str, layers=None, pad_m: float = 200) -> None:
+    """Route map (as sanity.plot_route) with its crash points coloured by severity."""
+    from . import sanity
+    from .viz import INK2, S2, S3
+    L = layers or score.get_layers()
+    sanity.plot_route(ax, rt, title, L, pad_m=pad_m)
+    pts = rt.get("crash_points") or []
+    if not pts:
+        return
+    to_utm, _ = score._transformers()
+    x, y = to_utm.transform([p["lon"] for p in pts], [p["lat"] for p in pts])
+    sev = np.array([p["severity"] for p in pts])
+    for s, col, size in (("pdo", INK2, 4), ("injury", S2, 9), ("fatal", "#b40000", 30)):
+        m = sev == s
+        if m.any():
+            ax.scatter(np.asarray(x)[m], np.asarray(y)[m], s=size, color=col, alpha=0.7, zorder=5, label=s, lw=0)
+    ax.legend(loc="lower right", fontsize=7, frameon=False)

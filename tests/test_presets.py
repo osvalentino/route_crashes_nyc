@@ -34,6 +34,7 @@ def test_build_list_load_and_refresh_offline(layers, tmp_published, monkeypatch)
     assert e["geocode_notes"] == ["coordinates used"] and e["ors_routes"][0]["waytypes"] == [[0, 1, 3]]
     score.from_dict(e["result"])                       # schema-valid score_route result
     assert e["result"]["routes"][0]["matched"]["segment_ids"] == [1, 2]
+    assert "crash_points" in e["result"]["routes"][0]          # None here: the synthetic layers have no crash file
     man = json.loads((tmp_published / "manifest.json").read_text())
     assert man["files"][0]["path"] == "data/published/preset_commutes.json"
 

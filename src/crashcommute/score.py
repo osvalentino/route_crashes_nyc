@@ -375,6 +375,7 @@ class Layers:
     data_version: dict
     footways: gpd.GeoDataFrame | None = None
     hotspot_elements: pd.DataFrame | None = None
+    crash_points: pd.DataFrame | None = None   # data/published/crashes_snapped.parquet (surface elements)
 
 
 def load_layers(layers_dir: Path | None = None) -> Layers:
@@ -391,7 +392,51 @@ def load_layers(layers_dir: Path | None = None) -> Layers:
                         canonical=phase2b.canonical)
     from .footway_links import load_context
     load_context(result, d)
+    result.crash_points = load_crash_points(d)
     return result
+
+
+CRASH_POINT_COLS = ["collision_id", "element_type", "element_id", "latitude", "longitude", "crash_date", "hour",
+                    "time_unknown", "severity", "walk", "bike", "persons_injured", "persons_killed"]
+
+
+def load_crash_points(layers_dir: Path | None = None) -> pd.DataFrame | None:
+    """Published crash points (None if not published). Checked against the manifest checksum."""
+    import hashlib
+    d = Path(layers_dir) if layers_dir is not None else LAYERS_DIR
+    path = d / "crashes_snapped.parquet"
+    if not path.exists():
+        return None
+    try:
+        man = json.loads((d / "manifest.json").read_text())
+        entry = next(e for e in man["files"] if e["path"].endswith("/crashes_snapped.parquet"))
+    except (OSError, ValueError, StopIteration):
+        return None
+    if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
+        raise ValueError("crashes_snapped.parquet does not match its manifest checksum")
+    cp = pd.read_parquet(path, columns=CRASH_POINT_COLS)
+    cp["element_type"] = cp["element_type"].astype(str)
+    return cp
+
+
+def crash_points_for(cp: pd.DataFrame | None, mode: str, seg_ids, node_ids) -> list[dict] | None:
+    """Crashes counting toward the route's primary metric on its matched surface elements."""
+    if cp is None:
+        return None
+    sel = ((cp["element_type"].to_numpy() == "segment") & cp["element_id"].isin(seg_ids).to_numpy()) | \
+          ((cp["element_type"].to_numpy() == "intersection") & cp["element_id"].isin(node_ids).to_numpy())
+    if mode in ("walk", "bike"):
+        sel &= cp[mode].to_numpy()
+    sub = cp[sel].sort_values(["crash_date", "collision_id"])
+    out = []
+    for r in sub.itertuples(index=False):
+        modes_ = [m for m, on in (("walk", r.walk), ("bike", r.bike), ("drive", True)) if on]
+        out.append({"collision_id": r.collision_id, "lon": round(float(r.longitude), 6),
+                    "lat": round(float(r.latitude), 6), "date": str(r.crash_date)[:10],
+                    "hour": None if r.time_unknown else int(r.hour), "severity": str(r.severity),
+                    "persons_injured": int(r.persons_injured), "persons_killed": int(r.persons_killed),
+                    "modes": modes_})
+    return out
 
 
 def build_layers(seg, nodes, hourly, rates, hot, layers_dir=None, kinds=None, canonical=None) -> Layers:
@@ -515,9 +560,11 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     # cannot distinguish these; conservatively withhold rather than borrow a road.
     forced_segments=np.full(len(plen),-1,dtype=int)
     forced_nodes=np.full(len(plen),-1,dtype=int)
-    if mode == 'walk' and L.footways is not None:
+    # Policy v4: walking footways (type 7) and bike cycleways (type 6) use the street-beside rule.
+    fallback_code = {'walk': 7, 'bike': 6}.get(mode)
+    if fallback_code is not None and L.footways is not None:
         from .footway_links import resolve
-        subset=np.flatnonzero(piece_types == 7)
+        subset=np.flatnonzero(piece_types == fallback_code)
         edges=[LineString([a[i],b[i]]) for i in subset]
         fs,fn=resolve(edges,L.footways,L.surface)
         forced_segments[subset]=fs;forced_nodes[subset]=fn
@@ -527,9 +574,9 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     # tunnels keep the existing bridge rules.
     fallback_segments: dict[int, tuple[int, ...]] = {}
     fallback_nodes: dict[int, int] = {}
-    if mode == 'walk':
+    if fallback_code is not None:
         from . import sidewalk_fallback
-        todo = np.flatnonzero((piece_types == 7) & ~verified_footway)
+        todo = np.flatnonzero((piece_types == fallback_code) & ~verified_footway)
         if len(todo):
             structures = L.la[L.la["kind"].isin(["bridge", "tunnel"])]
             _, sd = _nearest(structures, mids[todo], sidewalk_fallback.SIDEWALK_M)
@@ -557,6 +604,7 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         node_pieces.setdefault(int(t), []).append(int(i))
     verified_footway = verified_footway | fallback_sidewalk | fallback_crossing
     is_unverified &= ~verified_footway
+    is_path &= ~verified_footway   # bike lanes beside a street (v4) are covered, not independent paths
     # Supported footways NEVER enter the generic nearest-road path.
     allowed = np.isin(piece_types,list(route_types.ROAD_TYPES))
     s_idx, s_d = _nearest(L.surface, mids, MATCH_M)
@@ -586,9 +634,11 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     la_people = {p: 0.0 for p in PEOPLE}
     la_scored_km = 0.0
     notes: list[str] = [BASE_NOTE]
-    if fallback_sidewalk.any():
+    if mode == "bike" and (fallback_sidewalk | fallback_crossing).any():
+        notes.append(sidewalk_fallback.BIKE_LANE_NOTE)
+    elif fallback_sidewalk.any():
         notes.append(sidewalk_fallback.SIDEWALK_NOTE)
-    if fallback_crossing.any():
+    if mode == "walk" and fallback_crossing.any():
         notes.append(sidewalk_fallback.CROSSING_NOTE)
     if ((forced_segments >= 0) | (forced_nodes >= 0)).any():
         notes.append("Verified sidewalk links use explicit parent-segment records; verified crossings use explicit junction records. These are street/junction context, not proof that crashes occurred on the footway.")
@@ -657,6 +707,7 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     # Only each authorized parent can use its projected footway coverage.
     from shapely.ops import substring, unary_union
     selected=set(int(v) for v in msegs.segment_id)
+    surf_buf=buf if surf_lines is not None else None
     for target in sorted(seg_pieces):
         row=L.surface[L.surface.segment_id.eq(target)].iloc[0]
         pieces=[]
@@ -664,9 +715,13 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
             start,end=(row.geometry.project(Point(p)) for p in (a[i],b[i]))
             projected=substring(row.geometry,min(start,end),max(start,end))
             if projected.geom_type=='LineString':pieces.append(projected)
-        if surf_lines is not None:pieces.append(surf_lines)
-        if pieces and row.geometry.intersection(unary_union(pieces).buffer(MATCH_M)).length/row.geometry.length>=SEGMENT_SHARE:
-            selected.add(int(target))
+        # buffer(projected ∪ road pieces) = buffer(projected) ∪ (the route's road-piece buffer, computed once)
+        zones=[unary_union(pieces).buffer(MATCH_M)] if pieces else []
+        if surf_buf is not None:zones.append(surf_buf)
+        if zones:
+            covered=unary_union([row.geometry.intersection(z) for z in zones]).length
+            if covered/row.geometry.length>=SEGMENT_SHARE:
+                selected.add(int(target))
     msegs=L.surface[L.surface.segment_id.isin(selected)]
     junctions=set(int(v) for v in mnodes.node_id)| set(node_pieces)
     mnodes=L.nodes[L.nodes.node_id.isin(junctions)]
@@ -681,6 +736,8 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         tab=L.hourly.get((etype,HOURLY_MODE[mode]))
         if tab is not None and ids:
             hourly_counts+=tab.reindex(ids,fill_value=0).to_numpy().sum(axis=0).astype(np.int64)
+
+    points = crash_points_for(L.crash_points, mode, seg_ids, node_ids)
 
     # 4. Coverage and metrics (per covered km).
     covered_km = surface_km + la_scored_km
@@ -750,6 +807,9 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         notes.append("This route can't be fairly compared with other routes, but the crashes recorded on it are "
                      "shown.")
     notes += _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km)
+    if points is not None and la_tot["total"] > 0:
+        notes.append(f"About {la_tot['total']:.1f} estimated crashes on highways and bridges are counted but not "
+                     "shown as points: their exact locations are often missing.")
 
     def r3(x):
         return round(float(x), 3)
@@ -769,7 +829,7 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         hotspots=hits,
         matched=Matched(segment_ids=seg_ids, intersection_ids=node_ids, corridors=corridors),
         low_data=bool(reasons), low_data_reasons=reasons,
-        percentile=None, percentile_bin=None, data_notes=notes,
+        percentile=None, percentile_bin=None, data_notes=notes, crash_points=points,
     )
 
 
