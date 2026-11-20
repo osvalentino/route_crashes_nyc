@@ -164,14 +164,42 @@ validation: [notebook 05](notebooks/05_score_route.ipynb). Counts are recorded c
 
 ### Phase 4: reference routes and percentiles
 
+Daily top-up toward 200 reference routes per mode (the ORS key allows 200 requests/day; 25 are always
+kept in reserve):
+
 ```bash
-python -m crashcommute.reference --max-requests 160 --publish   # resumable daily top-up (ORS: 200/day)
+python -m crashcommute.reference topup --max-requests 150
 ```
 
-Samples ORS routes between random intersections into length bins, scores them with `score_line`,
-merges bins with < 50 eligible routes and writes `reference_percentiles.parquet` (published) used by
-`score_route` to fill `percentile`. See [notebook 06](notebooks/06_reference_routes.ipynb) and
-[the report](data/reports/reference_routes_report.md).
+It samples new origin-destination pairs (most under-filled length bins first), stops after N requests or
+when ORS reports 25 or fewer left (and refuses to start below that), then re-scores every reference route
+offline with `score_line`, rebuilds and republishes `reference_percentiles.parquet` and
+`reference_routes.parquet`, re-scores the preset commutes, and prints routes per mode and bin, eligible
+counts, requests left and the estimated days to finish. After a scoring change, rebuild without ORS:
+
+```bash
+python -m crashcommute.reference rebuild
+```
+
+Bins: walk 0.5-1.5 / 1.5-3 / 3-5 km, bike 1-4 / 4-8 / 8-20 km, drive 2-8 / 8-15 / 15-40 km. Reference
+routes count when at least half their length has crash data (crash count is not used). See
+[notebook 06](notebooks/06_reference_routes.ipynb), [notebook 08](notebooks/08_phase5_part2.ipynb) and
+[the interface contract](docs/interfaces.md).
+
+### Phase 5 part 2: preset commutes, sidewalks, crash points
+
+```python
+from crashcommute import presets
+presets.list_presets()                        # 12 fixed commutes, no network
+presets.load_preset("walk-penn-grand-central")  # full score_route result (all ORS alternatives)
+```
+
+`data/published/preset_commutes.json` holds the presets' routes, scores, hotspots, notes and percentiles,
+so the website and app never need live routing. Walking routes on sidewalks take the crashes of the street
+beside them (scoring policy `waytype-parent-links-v3`, `crashcommute.sidewalk_fallback`).
+`python -m crashcommute.crashes_snapped --publish` recreates the crash-to-street assignment and publishes
+crash points only if it reproduces the published Phase 2a counts exactly (it did not on Nov 20; see
+`data/reports/crashes_snapped_verification.md`).
 
 
 ### Rebuild reference scores after the path-matching correction

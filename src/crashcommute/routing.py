@@ -96,6 +96,31 @@ def _record_quota(resp) -> None:
         quota.update(out)
 
 
+def save_quota(cache_dir: Path | None = None) -> None:
+    """Persist the last ORS quota headers to ``<cache_dir>/quota.json`` (no secrets)."""
+    if not quota:
+        return
+    cache_dir = CACHE_DIR if cache_dir is None else cache_dir
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "quota.json").write_text(json.dumps(quota | {"recorded_at": int(time.time())}))
+
+
+def saved_quota(cache_dir: Path | None = None, now: float | None = None) -> dict:
+    """Last persisted quota, or {} if none was saved or its daily window has reset."""
+    cache_dir = CACHE_DIR if cache_dir is None else cache_dir
+    path = cache_dir / "quota.json"
+    if not path.exists():
+        return {}
+    try:
+        q = json.loads(path.read_text())
+    except ValueError:
+        return {}
+    now = time.time() if now is None else now
+    if q.get("reset") is not None and now >= q["reset"]:
+        return {}
+    return q
+
+
 def cache_key(profile: str, origin: tuple[float, float], dest: tuple[float, float], alternatives: bool) -> str:
     o = f"{origin[0]:.5f},{origin[1]:.5f}"
     d = f"{dest[0]:.5f},{dest[1]:.5f}"
@@ -173,6 +198,7 @@ def get_routes(origin_lonlat, dest_lonlat, mode: str, alternatives: bool = True,
             time.sleep(2 * 2 ** attempt)
             continue
         _record_quota(resp)
+        save_quota(cache_dir)
         status = resp.status_code
         if status == 200:
             data = resp.json()

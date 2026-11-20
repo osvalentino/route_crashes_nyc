@@ -11,9 +11,10 @@ from crashcommute import reference, routing, score
 # --------------------------------------------------------------------------- #
 # Bins, merging and percentiles
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("mode,km,expected", [
-    ("walk", 0.49, None), ("walk", 0.5, (0.5, 1)), ("walk", 1.0, (1, 2)), ("walk", 5.0, (3, 5)),
-    ("walk", 5.01, None), ("bike", 12.0, (12, 20)), ("drive", 1.9, None), ("drive", 40.0, (25, 40)),
+@pytest.mark.parametrize("mode,km,expected", [  # bins widened Nov 20 (three per mode)
+    ("walk", 0.49, None), ("walk", 0.5, (0.5, 1.5)), ("walk", 1.5, (1.5, 3)), ("walk", 5.0, (3, 5)),
+    ("walk", 5.01, None), ("bike", 3.99, (1, 4)), ("bike", 12.0, (8, 20)), ("drive", 1.9, None),
+    ("drive", 8.0, (8, 15)), ("drive", 40.0, (15, 40)),
 ])
 def test_bin_of(mode, km, expected):
     assert reference.bin_of(mode, km) == expected
@@ -61,7 +62,9 @@ def test_percentile_of_uses_the_right_bin_and_handles_missing():
     assert score.percentile_of(10.0, "drive", 5.0, "primary", t) is None           # no rows at all
 
 
-def test_build_percentile_table_merges_and_flags():
+def test_build_percentile_table_merges_and_flags(monkeypatch):
+    # merge rule exercised on the original four walking bins
+    monkeypatch.setitem(reference.BINS, "walk", [(0.5, 1), (1, 2), (2, 3), (3, 5)])
     rng = np.random.default_rng(0)
     recs = []
     for lo, hi, n in [(0.5, 1, 70), (1, 2, 20), (2, 3, 60), (3, 5, 0)]:
@@ -128,7 +131,7 @@ def test_sampling_fills_bins_by_actual_length(grid_nodes, fake_router, tmp_path)
     for r in routes.itertuples():
         assert reference.bin_of(r.mode, r.length_km) == (r.bin_lo, r.bin_hi)
     walk_bins = routes[routes["mode"].eq("walk")]["bin"].value_counts()
-    assert len(walk_bins) == 4                      # least-filled bins are targeted, so all bins get routes
+    assert len(walk_bins) == 3                      # least-filled bins are targeted, so all bins get routes
     assert routes["route_id"].is_unique
 
 
@@ -168,3 +171,109 @@ def test_sampling_stops_at_quota_reserve(grid_nodes, fake_router, tmp_path, monk
     routes, stats = reference.sample_routes(grid_nodes, target_per_mode=10, max_requests=1000, get_routes=get_routes,
                                             failures_path=tmp_path / "f.json", quota_reserve=25)
     assert "quota reserve" in stats.stop_reason and stats.live_requests == 0 and routes.empty
+
+
+# --------------------------------------------------------------------------- #
+# Phase 5 part 2: eligibility, cohort-aware sampling and the top-up driver
+# --------------------------------------------------------------------------- #
+def test_reference_eligibility_ignores_crash_count():
+    ref = pd.DataFrame({"mode": ["walk"] * 4, "length_km": [1.0, 1.0, 1.0, 9.0],
+                        "coverage_share": [0.9, 0.9, 0.4, 0.9], "type_metadata_complete": [True, False, True, True],
+                        "crashes_total": [0, 0, 50, 50], "low_data": [True, True, True, False]})
+    # 0-crash route with coverage counts; incomplete types, low coverage, out-of-range length do not
+    assert reference.reference_eligible(ref).tolist() == [True, False, False, False]
+
+
+def test_sampling_counts_existing_cohort_and_skips_its_pairs(grid_nodes, fake_router, tmp_path):
+    get_routes, state = fake_router
+    first, _ = reference.sample_routes(grid_nodes, target_per_mode=6, max_requests=1000, get_routes=get_routes,
+                                       failures_path=tmp_path / "f.json")
+    more, s2 = reference.sample_routes(grid_nodes, target_per_mode=9, max_requests=1000, get_routes=get_routes,
+                                       failures_path=tmp_path / "f.json", existing=first)
+    assert s2.stop_reason == "target reached"
+    assert more.groupby("mode").size().to_dict() == {"bike": 3, "drive": 3, "walk": 3}   # only the shortfall
+    assert not set(more["cache_key"]) & set(first["cache_key"])
+    again, s3 = reference.sample_routes(grid_nodes, target_per_mode=9, max_requests=1000, get_routes=get_routes,
+                                        failures_path=tmp_path / "f.json", existing=first)
+    assert s3.live_requests == 0 and again["route_id"].tolist() == more["route_id"].tolist()   # same seed + cohort
+
+
+def _fake_score(monkeypatch):
+    def score_refs(routes, layers=None):
+        out = routes.drop(columns=["geometry_ll"]).copy()
+        out["coverage_share"], out["crashes_per_km"], out["injury_fatal_per_km"] = 0.9, 1.0, 0.5
+        out["type_metadata_complete"], out["low_data"] = True, False
+        out["scoring_policy"], out["matching_context"] = score.route_types.POLICY_VERSION, "ctx"
+        b = [reference.bin_of(m, k) for m, k in zip(out["mode"], out["length_km"])]
+        out["bin_lo"] = [x[0] if x else np.nan for x in b]
+        out["bin_hi"] = [x[1] if x else np.nan for x in b]
+        out["eligible"] = reference.reference_eligible(out)
+        return out
+    monkeypatch.setattr(reference, "score_references", score_refs)
+    monkeypatch.setattr(reference, "ROUTES_PATH", None)
+
+
+class _L:
+    data_version = {"matching_context": "ctx"}
+
+
+def _topup(tmp_path, monkeypatch, grid_nodes, get_routes, **kw):
+    _fake_score(monkeypatch)
+    monkeypatch.setattr(reference, "ROUTES_PATH", tmp_path / "r.parquet")
+    monkeypatch.setattr(reference, "PERCENTILES_PATH", tmp_path / "p.parquet")
+    monkeypatch.setattr(reference, "STATS_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(reference.gpd.GeoDataFrame, "to_parquet", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", lambda *a, **k: None)
+    cohort = pd.DataFrame(columns=reference.COHORT_COLS + ["geometry_ll"])
+    return reference.topup(publish_tables=False, layers=_L(), get_routes=get_routes, cohort=cohort,
+                           nodes=grid_nodes, failures_path=tmp_path / "f.json", target_per_mode=6, **kw)
+
+
+def test_topup_stops_at_budget_and_reports_status(grid_nodes, fake_router, tmp_path, monkeypatch):
+    get_routes, state = fake_router
+    out = _topup(tmp_path, monkeypatch, grid_nodes, get_routes, max_requests=5)
+    assert out["status"] == "ok" and out["live_requests"] == 5 and state["calls"] == 5
+    assert out["stop_reason"].startswith("request budget") and out["routes_added"] <= 5
+    assert set(out["status_table"]["mode"]) == {"walk", "bike", "drive"} and out["routes_needed"] > 0
+
+
+def test_topup_stops_at_reserve_and_refuses_below_it(grid_nodes, fake_router, tmp_path, monkeypatch):
+    get_routes, state = fake_router
+    import time
+    monkeypatch.setattr(routing, "quota", {"remaining": 30})
+    calls = {"n": 0}
+
+    def counting(o, d, mode, alternatives=False):
+        r = get_routes(o, d, mode, alternatives)
+        if not r[0].from_cache:
+            routing.quota["remaining"] -= 1
+            calls["n"] += 1
+        return r
+    out = _topup(tmp_path, monkeypatch, grid_nodes, counting, max_requests=100, reserve=25)
+    assert calls["n"] == 5 and "quota reserve" in out["stop_reason"]
+    routing.quota.clear()
+    (routing.CACHE_DIR).mkdir(parents=True, exist_ok=True)
+    (routing.CACHE_DIR / "quota.json").write_text(json.dumps({"remaining": 20, "reset": time.time() + 3600}))
+    refused = _topup(tmp_path, monkeypatch, grid_nodes, counting, max_requests=100, reserve=25)
+    assert refused["status"] == "refused" and calls["n"] == 5          # no request made
+    (routing.CACHE_DIR / "quota.json").write_text(json.dumps({"remaining": 20, "reset": time.time() - 1}))
+    assert routing.saved_quota() == {}                                  # yesterday's window no longer applies
+
+
+def test_offline_rebuild_makes_no_requests(grid_nodes, fake_router, tmp_path, monkeypatch):
+    get_routes, state = fake_router
+    out = _topup(tmp_path, monkeypatch, grid_nodes, get_routes, max_requests=0)
+    assert out["status"] == "ok" and out["live_requests"] == 0 and state["calls"] == 0
+
+
+def test_tables_refuse_other_scoring_policy():
+    ref = pd.DataFrame({"mode": ["walk"], "bin_lo": [0.5], "bin_hi": [1.5], "eligible": [True],
+                        "crashes_per_km": [1.0], "injury_fatal_per_km": [1.0],
+                        "scoring_policy": ["waytype-parent-links-v2"]})
+    with pytest.raises(ValueError):
+        reference.build_percentile_table(ref)
+    old = pd.DataFrame([{"mode": "walk", "bin_lo": 0.5, "bin_hi": 5, "metric": "primary", "n_eligible": 80,
+                         "scoring_policy": "waytype-parent-links-v2", "matching_context": "c", "bin": "0.5-5 km",
+                         "provisional": True, "quantiles": list(range(101))}])
+    assert score.percentile_row("walk", 1.0, table=old, matching_context="c") is None
+    assert score.route_types.POLICY_VERSION == "waytype-parent-links-v3"

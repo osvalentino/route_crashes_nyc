@@ -182,12 +182,13 @@
       "low_data": false,
       "low_data_reasons": [],
       "percentile": 78.2,
-      "percentile_bin": "0.5-1 km",
+      "percentile_bin": "0.5-1.5 km",
       "data_notes": [
         "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
+        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
         "The route passes a cluster of injury crashes (Near 2nd Avenue & East 58th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
         "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-        "The percentile is provisional: it compares this route with 52 reference walk routes of 0.5-1 km, and more reference routes are being added."
+        "The percentile is provisional: it compares this route with 52 reference walk routes of 0.5-1.5 km, and more reference routes are being added."
       ],
       "percentile_injury_fatal": 77.7,
       "percentile_reference_n": 52,
@@ -333,7 +334,8 @@
   "data_version": {
     "published_source_commit": "8bd08b8699f9a6700cbc2166dc36096a4a96ac14",
     "osm_downloaded_at": "2026-11-13T16:50:59+00:00",
-    "crash_years": "2021-2025"
+    "crash_years": "2021-2025",
+    "scoring_policy": "waytype-parent-links-v3"
   },
   "is_stub": true
 }

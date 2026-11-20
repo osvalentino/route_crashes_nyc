@@ -119,17 +119,17 @@
       "path": "data/published/reference_percentiles.parquet",
       "source_path": "data/processed/reference_percentiles.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 12029,
+      "bytes": 14014,
       "rows": 6,
-      "sha256": "456d9575cd31e4f098716e1998c7a5f27aee4a7a8b6da643ca8c3d3335330003",
-      "published_at": "2026-11-18T18:05:56+00:00",
+      "sha256": "d6e32ddd074f62c1b9bfe9a4367058a1ef6dc0d09e1a26797bf9a5cf2cc25115",
+      "published_at": "2026-11-20T01:54:56+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v2",
+      "scoring_policy": "waytype-parent-links-v3",
       "source_sha256": {
-        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
-        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
-        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
-        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "score.py": "472ec308c4de6c3a93235c06b5cbe3112fe9868c6574e142e5eb80603339201a",
+        "route_types.py": "cd30468417732ee413c0917a13ee93e1a982ff9da2defef3846b6d7cb6492399",
+        "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
+        "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
         "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
       }
@@ -138,20 +138,31 @@
       "path": "data/published/reference_routes.parquet",
       "source_path": "data/processed/reference_routes.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 523103,
-      "rows": 150,
-      "sha256": "26d8c7587ec92e7d101062aa78b7162939b807d48cae31f579089be3ec19ed62",
-      "published_at": "2026-11-18T18:05:56+00:00",
+      "bytes": 884438,
+      "rows": 291,
+      "sha256": "a6ca54d5731b4dedf446ed0b1361a7426f6da7f17a0c6e8ff9a0aeeed09d03a3",
+      "published_at": "2026-11-20T01:54:56+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v2",
+      "scoring_policy": "waytype-parent-links-v3",
       "source_sha256": {
-        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
-        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
-        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
-        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "score.py": "472ec308c4de6c3a93235c06b5cbe3112fe9868c6574e142e5eb80603339201a",
+        "route_types.py": "cd30468417732ee413c0917a13ee93e1a982ff9da2defef3846b6d7cb6492399",
+        "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
+        "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
         "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
       }
+    },
+    {
+      "path": "data/published/preset_commutes.json",
+      "source_path": "crashcommute.presets.build / refresh_offline",
+      "source_manifest": "notebooks/08_phase5_part2.ipynb",
+      "bytes": 803059,
+      "rows": 12,
+      "sha256": "21ca57aa1ec12d47f7fce80e2a5dac9f8954cd5af09ed3c1b28b1b941cb9ef61",
+      "published_at": "2026-11-20T01:55:30+00:00",
+      "phase": "5",
+      "scoring_policy": "waytype-parent-links-v3"
     }
   ]
 }

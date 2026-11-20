@@ -111,8 +111,8 @@ flowchart LR
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Rebuilt Nov 18 with waytype-gated matching (50 OD pairs/mode). Eligible walk/bike/drive: 3/37/50; only driving meets the enforced 50-reference comparison minimum. Top-ups and footway attribution remain pending.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Preset commutes pending.*
+- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 20: three wider bins per mode, `reference topup` CLI, 291 routes (walk 99 / bike 96 / drive 96) scored with policy v3; eligible 96/82/96, all modes comparable (one merged bin each, provisional). ~2 more days of top-ups to 200/mode.*
+- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: walking sidewalk fallback (policy v3) and 12 preset commutes published; crash points blocked (recreated assignment did not verify).*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
@@ -148,6 +148,11 @@ src/crashcommute/   importable package; all reusable logic lives here
   score.py          Phase 5: output schema, score_line(), score_route(), stub
   geocode.py        Phase 5: NYC GeoSearch geocoding + autocomplete (cached)
   routing.py        Phase 5: OpenRouteService directions client (cached, throttled)
+  reference.py      Phase 4: reference routes, percentile tables, `topup`/`rebuild` CLI
+  sidewalk_fallback.py  Phase 5 (v3): walking sidewalk/crossing fallback used by score_line
+  crashes_snapped.py    Phase 5: recreate + verify the crash assignment (crash points)
+  presets.py        Phase 5: static preset commutes (list_presets / load_preset)
+  phase5b.py        Phase 5 part 2 checks for notebook 08
   viz.py            shared plot styling
 docs/
   interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
@@ -286,11 +291,34 @@ tests/              pytest (fixtures/ holds the score_route stub example)
     reference routes of the same mode and length bin; a second percentile uses injury+fatal
     crashes per covered km. Mid-rank percentiles (ties count half).
   - Percentiles are computed only for routes with `coverage_share >= 0.5` that are not
-    `low_data`; the reference distributions use only reference routes meeting the same rule.
+    `low_data`. **Superseded Nov 20 for references:** the reference distributions use every
+    reference route with `coverage_share >= 0.5`, complete waytypes and a length inside the bins,
+    regardless of crash count; the 5-crash rule only decides whether a user route's percentile
+    is shown. The 50-eligible-reference minimum after bin merging is kept.
   - Every route always returns its full crash record (counts by severity, people, hourly
     profile, hotspots, crash points when available) regardless of coverage or `low_data`.
     Only the percentile comparison is withheld, with a data note saying the route can't be
     fairly compared with other routes but its recorded crashes are shown.
+- **Phase 5 part 2 (Nov 20, Osvaldo; details in `docs/interfaces.md`):**
+  - **Length bins:** walk 0.5–1.5 / 1.5–3 / 3–5 km; bike 1–4 / 4–8 / 8–20 km; drive 2–8 / 8–15 / 15–40 km.
+    Daily top-ups: `python -m crashcommute.reference topup --max-requests N` (refuses to start, and stops,
+    at ≤ 25 ORS requests left; re-scores, rebuilds and republishes offline; re-scores presets).
+  - **Scoring policy `waytype-parent-links-v3` (option B): walking sidewalk fallback.** Walk only, ORS
+    type-7 pieces that the explicit links don't resolve (explicit links always win; type 0, paths,
+    cycleways, steps, ferries and pieces on limited-access bridges/tunnels unchanged).
+    Sidewalk = non-limited-access street within 15 m and within 20°. One shared normalized name → the
+    piece takes that street (every same-named parallel segment within 40 m, chained across a wide
+    boulevard's carriageways ≤ 40 m apart along the piece's perpendicular, so both sidewalks of
+    Queens Blvd report the same street). Different names → nearest only if the next differently-named
+    candidate is ≥ 2× farther, else unverified. None within 15 m → unverified. Crossing = type-7 ORS
+    edge < 30 m at ≥ 60° to the nearest street → nearest surface intersection within 15 m. Elements are
+    deduplicated; segments keep the 50%-of-length rule; hotspots need `hotspot_elements` membership and
+    25 m footprint proximity. Note: "Sidewalk sections take the crashes recorded on the street beside
+    them (both sides of the street)."
+  - **Crash points** are published only if a re-created `crashes_snapped` reproduces the published
+    Phase 2a aggregates exactly (`python -m crashcommute.crashes_snapped --publish`).
+  - **Preset commutes** (`data/published/preset_commutes.json`, `presets.list_presets/load_preset`)
+    are static and re-scored offline after every reference rebuild.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
@@ -507,3 +535,33 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 
 ### Matching correction handoff — 2026-11-18 — Youni
 - Youni requested committing and pushing the complete path-aware scoring, explicit sidewalk/crossing context and rebuilt reference snapshot to `youni`. This handoff includes the method/interface changes, published lookup files, reports and executed verification notebook. Main remains a PR destination under the existing workflow.
+
+
+### Phase 5 part 2: top-ups, sidewalk fallback, crash points, presets — 2026-11-20 — Osvaldo
+- Fast-forwarded `valentino` to main (Youni's PR #10) and read her matching reports. ORS spend this session:
+  165 requests (1 quota check that was also a preset, 150 top-up, 3 check routes, 11 presets); ORS reported
+  38 left (reset 01:15 UTC daily). ~2 more days of 150-request top-ups reach 200 routes/mode.
+- Step 1: three bins per mode; `reference topup`/`rebuild` CLI (cohort-aware sampler seeded with
+  5500 + cohort size, saved quota in `data/raw/ors_cache/quota.json`, refuse/stop at the 25 reserve). Top-up
+  added 141 routes from 150 requests (6 outside bins): 291 routes (walk 99, bike 96, drive 96).
+- Step 2: reference eligibility ignores crash count. Eligible walk/bike/drive: old rule (v2) 10/69/96 →
+  new rule (v2) 23/82/96 → v3 96/82/96.
+- Step 3: policy v3 walking fallback (`sidewalk_fallback.py`). Walking reference coverage mean 28.6% → 89.7%
+  (median 20.5% → 95.7%); bike unchanged; one drive route moved 0.07 expected crashes (geometry round-trip).
+  Deviation from the agreed 40 m rule: same-named carriageways are chained across the cross-section
+  (≤ 40 m apart), because Queens Blvd with service roads is ~60 m wide and the far service road was missed;
+  with it, hand-built sidewalks on both sides of Queens Blvd (Forest Hills) match 14 identical segments.
+  Greenway bike control unchanged (5.8% covered). ORS's "esplanade" walk uses the Hudson River Park walkway
+  beside West St and is 54% matched to West St (known limit of the 15 m rule). Bike diagnostic: 101 km of
+  641 bike reference km are cycleways; 41.7 km of those run within 15 m of a parallel street.
+- Fixed a slowdown: caching name sets in `DataFrame.attrs` made pandas deep-copy them on every access
+  (~10–30 s per route); now a module cache (0.15–0.35 s per route).
+- Step 4: re-snapped all 449,609 crashes on the published layers. Intersections and all outcome totals match
+  Phase 2a, but 128 crashes at exact distance ties between same-named neighbouring segments land on the
+  other segment (120 segments, 416 hourly rows). Not published; `crash_points` stays null. Options are in
+  `data/reports/crashes_snapped_verification.md` (needs Youni's original file or a decision).
+- Step 5: 12 presets (4 per mode) in `data/published/preset_commutes.json` (803 KB) with manifest entry;
+  5 endpoints use fixed coordinates where GeoSearch matched the wrong place.
+- Tests: 360 passed (Youni's tests changed by v3 are listed in the PR). `test_sidewalk_uses_only_authorized_segments_and_member_hotspots`
+  failed on unmodified main in this container (a 10 m piece straddles two explicit links); it passes under v3
+  because the fallback covers that piece once the fixture's Main St segments are named. Notebook 08 runs end to end.
