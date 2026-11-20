@@ -113,7 +113,7 @@ flowchart LR
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 20: three wider bins per mode, `reference topup` CLI; 299 routes (walk 100 / bike 100 / drive 99) scored with policy v4; eligible 97/96/99, all modes comparable (one merged bin each, provisional). ~2 more days of top-ups to 200/mode.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
-- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
+- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer, tested locally and in its Docker image; Space packaging ready (`app/build_space.sh`). Waiting for the Space to be created and the `ORS_API_KEY` secret set.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
 - **9 · Website content** — Both — *From Nov 25.* Osvaldo: data & cleaning, network & snapping, scoring/reference-route methods. Youni: overview, hotspots, limited-access roads, app page. Shared: limitations, what the city should do.
@@ -153,6 +153,7 @@ src/crashcommute/   importable package; all reusable logic lives here
   crashes_snapped.py    Phase 5: recreate + verify the crash assignment (crash points)
   presets.py        Phase 5: static preset commutes (list_presets / load_preset)
   phase5b.py        Phase 5 part 2/3 checks for notebooks 08-09
+  app_logic.py      Phase 6: app data shaping (summary card, map layers, messages, cache, progressive scoring)
   viz.py            shared plot styling
 docs/
   interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
@@ -161,7 +162,7 @@ data/raw/           API page cache, OSM graph, ors_cache/, geosearch cache (giti
 data/processed/     pipeline outputs (gitignored)
 data/published/     selected Phase 2a/2b/3 outputs, tracked, with manifest.json; Phase 5 reads only these
 data/reports/       reports, manifests, figures (committed); audit/ is gitignored
-app/                Panel app (Phase 6)
+app/                Panel app (Phase 6): app.py, Dockerfile, requirements.txt, build_space.sh, screenshots/
 site/               Quarto site (Phase 7)
 tests/              pytest (fixtures/ holds the score_route stub example)
 ```
@@ -602,3 +603,22 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Step 5: presets rebuilt offline with crash points (file 3.8 MB; largest result 608 KB).
 - Notebook 09 executed; tests 367 passed (new: chaining without cap, bike-lane rule, tie reconciliation,
   crash-point filtering).
+
+
+### Phase 6: Panel app — 2026-11-20 — Osvaldo
+- Picked up Phase 6 (flexible ownership). `app/app.py` (Panel 1.5.4 + Bokeh 3.6.2, FastListTemplate, one
+  responsive flex layout) and `src/crashcommute/app_logic.py` (tested). Map: plain Bokeh with a `Tap` event
+  for clicks (start, then end; reset/swap), WebGL crash points coloured by severity (Okabe-Ito/Tol palette
+  plus size), hotspot centre diamonds with Phase 3 flags, dashed not-covered sections with reasons, route
+  selector and alternatives table, hour/severity charts, verbatim data notes, "How to read this" with the
+  methods link. Basemap: Esri World Gray Canvas (CARTO tiles now need an API key).
+- `score.py`: `RouteScore.sections` (display only) and public `score_route` steps
+  (`resolve_places`/`fetch_routes`/`score_ors_route`/`assemble`) so the main route shows before alternatives.
+  No scoring rule or published file changed. Fixed in the app: map ranges now keep the plot's aspect ratio.
+- Exercised locally with headless Chromium (desktop and iPhone 13): three presets, intersection message,
+  outside-network clicks (NJ, river), live walk/bike typed queries and a map-click drive, cache hits on
+  repeats. ORS: 5 requests (25 → 20 left). Scoring time per preset 0.2–0.7 s for the main route, ≤ 2.3 s
+  with alternatives (local).
+- Space: Docker image built and run locally from `app/build_space.sh` output (presets-only without a key
+  works). Not deployed: no Hugging Face token here; steps in `app/README.md`. Space URL placeholders in
+  README, `site/commute.qmd` and `app_logic.SPACE_URL`. Tests: 377 passed.

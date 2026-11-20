@@ -252,3 +252,20 @@ crossings. It does not assign arbitrary nearby roads to paths. The reusable
 with base-layer checksums; ordinary user routes and references use the same links.
 The layer covers the queried reference-route corridors, not all NYC sidewalks.
 See [integration results and reproduction](data/reports/footway_integration.md).
+
+
+### Phase 6: the route app (Panel, Hugging Face Spaces)
+
+**App:** <https://huggingface.co/spaces/YOUR-HF-USERNAME/how-crash-prone-is-my-commute> (placeholder until the
+Space is created).
+
+```bash
+panel serve app/app.py --show
+```
+
+Type a start and an end (or click the map), pick walk, bike or drive, and press **Score route**; or pick
+one of the twelve preset commutes, which need no network. Live routing reads `ORS_API_KEY` from the
+environment; without it, or with fewer than 20 ORS requests left today, the app shows presets only.
+Deployment steps (Docker Space, `ORS_API_KEY` secret, `app/build_space.sh`) are in
+[app/README.md](app/README.md); screenshots are in `app/screenshots/`.
+
