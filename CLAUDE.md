@@ -111,8 +111,8 @@ flowchart LR
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 20: three wider bins per mode, `reference topup` CLI, 291 routes (walk 99 / bike 96 / drive 96) scored with policy v3; eligible 96/82/96, all modes comparable (one merged bin each, provisional). ~2 more days of top-ups to 200/mode.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: walking sidewalk fallback (policy v3) and 12 preset commutes published; crash points blocked (recreated assignment did not verify).*
+- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 20: three wider bins per mode, `reference topup` CLI; 299 routes (walk 100 / bike 100 / drive 99) scored with policy v4; eligible 97/96/99, all modes comparable (one merged bin each, provisional). ~2 more days of top-ups to 200/mode.*
+- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Youni — *Can start on stub.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
@@ -152,7 +152,7 @@ src/crashcommute/   importable package; all reusable logic lives here
   sidewalk_fallback.py  Phase 5 (v3): walking sidewalk/crossing fallback used by score_line
   crashes_snapped.py    Phase 5: recreate + verify the crash assignment (crash points)
   presets.py        Phase 5: static preset commutes (list_presets / load_preset)
-  phase5b.py        Phase 5 part 2 checks for notebook 08
+  phase5b.py        Phase 5 part 2/3 checks for notebooks 08-09
   viz.py            shared plot styling
 docs/
   interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
@@ -317,6 +317,20 @@ tests/              pytest (fixtures/ holds the score_route stub example)
     them (both sides of the street)."
   - **Crash points** are published only if a re-created `crashes_snapped` reproduces the published
     Phase 2a aggregates exactly (`python -m crashcommute.crashes_snapped --publish`).
+- **Phase 5 part 3 (Nov 20, decisions by Osvaldo; details in `docs/interfaces.md`):**
+  - **Chaining confirmed, no width cap:** a sidewalk/bike-lane piece takes every same-named parallel
+    carriageway chained across the road, each within 40 m of the last, with no total width cap, so both sides,
+    every carriageway and every service road of wide roads count. Widest city-wide: Queens Blvd 67 m (5).
+  - **Park walkways beside a street** (within 15 m and parallel) count as that street's sidewalk (intended).
+  - **Policy `waytype-parent-links-v4`: protected bike lanes count like sidewalks.** Bike-mode ORS cycleway
+    (type 6) pieces use the same rule (explicit links first; bridge/tunnel pieces keep the bridge rules; no
+    street within 15 m → uncovered). Note: "Bike lanes beside a street take the cyclist crashes recorded on
+    that street, including at crossings."
+  - **Crash points:** the recreated assignment's exact distance ties (< 1e-6 m, 4,681 crashes on shared segment
+    endpoints) are reassigned among their tied segments by a 0/1 integer program to reproduce the published
+    Phase 2a tables exactly (128 moved; no other crash moves; stop if no exact split exists). Published as
+    `data/published/crashes_snapped.parquet`; `RouteScore.crash_points` lists the route's primary-mode crashes
+    on its matched surface elements.
   - **Preset commutes** (`data/published/preset_commutes.json`, `presets.list_presets/load_preset`)
     are static and re-scored offline after every reference rebuild.
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
@@ -565,3 +579,26 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Tests: 360 passed (Youni's tests changed by v3 are listed in the PR). `test_sidewalk_uses_only_authorized_segments_and_member_hotspots`
   failed on unmodified main in this container (a 10 m piece straddles two explicit links); it passes under v3
   because the fallback covers that piece once the fixture's Main St segments are named. Notebook 08 runs end to end.
+
+
+### Phase 5 part 3: top-up, chaining, bike lanes (v4), crash points — 2026-11-20 — Osvaldo
+- Fast-forwarded `valentino` to main (PR #11). Same ORS day as part 2: ORS reported 38 left (reset 01:15 UTC).
+  Spent 13: 1 for the new preset (Jackson Heights–Roosevelt Av → Queens Center), 12 in `topup --max-requests 150`,
+  which stopped at the 25 reserve (8 routes added, 4 outside bins). Cohort 299 (walk 100, bike 100, drive 99);
+  301 routes to go, ~2 days of full top-ups.
+- Step 2: removed the implicit 120 m chaining cap (window grows until no carriageway is within 40 m). City-wide
+  widest chains (`phase5b.widest_chains`): Queens Blvd 66.7 m/5, East Fordham Rd 65.7/4, Shore Pkwy 63.1/3,
+  Bruckner Blvd 62.1/4, Hillside Ave 58.1/4 ... top 20 all ≤ 67 m and genuine multi-carriageway roads. Some
+  Staten Island loop streets (Utopia Ct, Haven Esplanade, ~39 m, 2 legs) chain their two legs (outside the top 20).
+- Step 3: policy v4 (bike cycleways beside streets). Bike reference coverage mean 84.5% → 88.7%, eligible
+  86 → 96 of 100; median bike crashes/covered km 5.07 → 5.24. Hudson River Greenway: 5.8% → 90.7% covered
+  (now takes West St's bike crashes, 12), 0 hotspots. Bike presets move little (bridge bike paths keep bridge rules).
+- Found and fixed: the per-segment 50% check for explicit/fallback-matched segments buffered
+  `unary_union(projected + road pieces)`, which lost the road-piece area on long routes (GEOS); now an identical
+  union of two buffers (4 walking references gain one segment). Bike scoring of the longest route 9 s → < 3.5 s.
+- Step 4: tie reconciliation (`crashes_snapped.find_ties/reconcile`, scipy `milp`): 4,681 exact ties, 57 groups,
+  128 moved; every published segment/intersection/hourly table and the four outcome totals now match exactly.
+  Published `crashes_snapped.parquet` (399,498 rows, 10.6 MB) and `RouteScore.crash_points`.
+- Step 5: presets rebuilt offline with crash points (file 3.8 MB; largest result 608 KB).
+- Notebook 09 executed; tests 367 passed (new: chaining without cap, bike-lane rule, tie reconciliation,
+  crash-point filtering).

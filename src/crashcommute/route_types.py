@@ -6,7 +6,7 @@ https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/
 from __future__ import annotations
 import numpy as np
 
-POLICY_VERSION = 'waytype-parent-links-v3'
+POLICY_VERSION = 'waytype-parent-links-v4'
 ROAD_TYPES = frozenset({1, 2, 3})
 PATH_TYPES = frozenset({4, 5, 6, 8, 9, 10})
 
