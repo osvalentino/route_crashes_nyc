@@ -47,12 +47,19 @@ def test_path_types_and_bike_do_not_gain_sidewalk_permissions(layers):
 
 
 def test_competing_source_geometry_stays_unverified(layers):
+    # v3: the EXPLICIT lookup still refuses an ambiguous source way; the piece then falls to the
+    # geometric walking sidewalk fallback (same-named Main St), never to an explicit parent link.
     from copy import copy
+    from crashcommute import sidewalk_fallback
     L=copy(layers);L.footways=links()
     competitor=L.footways.iloc[[0]].copy();competitor['source_way_id']=999
     L.footways=gpd.GeoDataFrame(pd.concat([L.footways,competitor],ignore_index=True),crs=32618)
+    edges=[LineString([(X0+x,Y0+8),(X0+x+10,Y0+8)]) for x in range(0,400,10)]
+    fs,fn=footway_links.resolve(edges,L.footways,L.surface)
+    assert (fs<0).all() and (fn<0).all()
     r=score.score_line({'type':'LineString','coordinates':ll_line((0,8),(400,8))},'walk',L,waytypes=[[0,1,7]])
-    assert r.coverage.coverage_share==0 and r.metrics.crashes_per_km is None
+    assert r.matched.segment_ids==[1,2] and sidewalk_fallback.SIDEWALK_NOTE in r.data_notes
+    assert not any(n.startswith('Verified sidewalk links') for n in r.data_notes)
 
 
 def test_crossing_trace_requires_unique_junction_and_ground_level():

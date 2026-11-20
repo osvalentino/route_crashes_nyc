@@ -24,7 +24,7 @@ def test_stub_has_hotspot_route_and_low_data_route():
     assert routes[0]["hotspots"] and not routes[0]["low_data"]
     assert routes[1]["low_data"] and routes[1]["low_data_reasons"]
     # Phase 4: percentiles only for eligible routes; low_data routes keep their crash record
-    assert routes[0]["percentile"] is not None and routes[0]["percentile_bin"] == "0.5-1 km"
+    assert routes[0]["percentile"] is not None and routes[0]["percentile_bin"] == "0.5-1.5 km"
     assert routes[0]["percentile_reference_n"] >= 50
     assert routes[1]["percentile"] is None and routes[1]["percentile_bin"] is None
     assert routes[1]["crashes"]["total"] > 0 and any("fairly compared" in n for n in routes[1]["data_notes"])

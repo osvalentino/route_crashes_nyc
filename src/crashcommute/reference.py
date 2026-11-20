@@ -37,9 +37,10 @@ from . import config, routing, score
 log = logging.getLogger(__name__)
 
 BINS = {  # ORS route length (km); lower bound inclusive, upper exclusive (last bin inclusive)
-    "walk": [(0.5, 1), (1, 2), (2, 3), (3, 5)],
-    "bike": [(1, 3), (3, 5), (5, 8), (8, 12), (12, 20)],
-    "drive": [(2, 5), (5, 10), (10, 15), (15, 25), (25, 40)],
+    # Widened Nov 20 (Phase 5 part 2): three bins per mode so each can reach ~67 routes at 200/mode.
+    "walk": [(0.5, 1.5), (1.5, 3), (3, 5)],
+    "bike": [(1, 4), (4, 8), (8, 20)],
+    "drive": [(2, 8), (8, 15), (15, 40)],
 }
 DETOUR = 1.3                 # route length / straight-line distance used to aim at a bin
 RING = 0.15                  # destination annulus: straight-line target ± 15%
@@ -107,19 +108,34 @@ def _save_failures(path: Path, failures: dict) -> None:
 def sample_routes(nodes: pd.DataFrame, target_per_mode: int = TARGET_PER_MODE, max_requests: int = 160,
                   seed: int = SEED, modes=("walk", "bike", "drive"), get_routes=None,
                   failures_path: Path | None = None, quota_reserve: int = QUOTA_RESERVE,
-                  max_attempts: int | None = None) -> tuple[pd.DataFrame, SampleStats]:
-    """Draw and route reference pairs (see module docstring). Returns (routes, stats)."""
+                  max_attempts: int | None = None, existing: pd.DataFrame | None = None
+                  ) -> tuple[pd.DataFrame, SampleStats]:
+    """Draw and route reference pairs (see module docstring). Returns (new routes, stats).
+
+    ``existing``: the current reference cohort (``mode``, ``length_km``, ``cache_key``). Its routes
+    count toward the per-mode / per-bin targets and its pairs are never drawn again. The random
+    stream is seeded with ``seed + len(existing)``, so a top-up that stops early (budget, quota,
+    crash) replays the same draws from the ORS cache when it is re-run on the same cohort.
+    """
     from sklearn.neighbors import KDTree
 
     get_routes = get_routes or routing.get_routes
     failures_path = failures_path or FAILURES_PATH
     failures = _load_failures(failures_path)
-    rng = np.random.default_rng(seed)
+    existing = existing if existing is not None else pd.DataFrame(columns=["mode", "length_km", "cache_key"])
+    rng = np.random.default_rng(seed + len(existing))
     xy = nodes[["x", "y"]].to_numpy()
     tree = KDTree(xy)
     counts = {m: {b: 0 for b in BINS[m]} for m in modes}
+    for m, km in zip(existing["mode"], existing["length_km"]):
+        b = bin_of(m, float(km)) if m in counts else None
+        if b is not None:
+            counts[m][b] += 1
     per_bin_target = {m: math.ceil(target_per_mode / len(BINS[m])) for m in modes}
-    rows, seen = [], set()
+    rows = []
+    seen = set(existing["cache_key"].dropna())
+    if "original_cache_key" in existing:
+        seen |= set(existing["original_cache_key"].dropna())
     stats = SampleStats()
     max_attempts = max_attempts or 25 * target_per_mode * len(modes)
     start_requests = routing.request_count
@@ -129,8 +145,9 @@ def sample_routes(nodes: pd.DataFrame, target_per_mode: int = TARGET_PER_MODE, m
         if not open_modes:
             stats.stop_reason = "target reached"
             break
-        mode = min(open_modes, key=lambda m: (sum(counts[m].values()) / target_per_mode, modes.index(m)))
-        lo, hi = min(BINS[mode], key=lambda b: (counts[mode][b] / per_bin_target[mode], b))
+        # Most under-filled (mode, bin) first, across all modes still below target.
+        mode, (lo, hi) = min(((m, b) for m in open_modes for b in BINS[m]),
+                             key=lambda mb: (counts[mb[0]][mb[1]] / per_bin_target[mb[0]], modes.index(mb[0]), mb[1]))
         stats.attempts += 1
         straight_m = rng.uniform(lo, hi) / DETOUR * 1000
         i = int(rng.integers(len(nodes)))
@@ -221,13 +238,39 @@ def score_references(routes: pd.DataFrame, layers=None) -> gpd.GeoDataFrame:
     L = layers or score.get_layers()
     recs = []
     for row in routes.to_dict("records"):
-        rs = score.to_dict(score.score_line(row["geometry_ll"], row["mode"], L,
-                          waytypes=json.loads(row.get("waytypes_json") or "null")))
-        recs.append({k: v for k, v in row.items() if k != "geometry_ll"} | {"scoring_policy": score.route_types.POLICY_VERSION, "matching_context": L.data_version.get("matching_context", "none")} | flatten_score(rs)
+        wt = json.loads(row.get("waytypes_json") or "null")
+        rs = score.to_dict(score.score_line(row["geometry_ll"], row["mode"], L, waytypes=wt))
+        b = bin_of(row["mode"], float(row["length_km"]))
+        binfo = ({"bin": bin_label(*b), "bin_lo": b[0], "bin_hi": b[1]} if b
+                 else {"bin": None, "bin_lo": np.nan, "bin_hi": np.nan})
+        recs.append({k: v for k, v in row.items() if k != "geometry_ll"} | binfo
+                    | {"type_metadata_complete": type_metadata_complete(row["geometry_ll"], wt),
+                       "in_reference_length_range": b is not None} | {"scoring_policy": score.route_types.POLICY_VERSION, "matching_context": L.data_version.get("matching_context", "none")} | flatten_score(rs)
                     | {"geometry": shape(row["geometry_ll"])})
     gdf = gpd.GeoDataFrame(recs, geometry="geometry", crs=config.CRS_LATLON).to_crs(config.CRS_ANALYSIS)
-    gdf["eligible"] = gdf["coverage_share"].ge(score.LOW_DATA_COVERAGE) & ~gdf["low_data"].astype(bool)
+    gdf["eligible"] = reference_eligible(gdf)
     return gdf
+
+
+def type_metadata_complete(geometry_ll: dict, waytypes) -> bool:
+    """True when every original edge of the route has exactly one valid ORS waytype."""
+    codes = score.route_types.edge_types(len(geometry_ll["coordinates"]), waytypes, unassigned=-1)
+    return bool(len(codes) and np.all(codes >= 0))
+
+
+def reference_eligible(ref: pd.DataFrame) -> pd.Series:
+    """Reference-distribution eligibility (Phase 5 part 2, Nov 20).
+
+    coverage_share >= 0.5, complete waytype intervals, and a length inside the mode's bins.
+    The crash count is deliberately NOT used: requiring >= 5 crashes would keep short quiet routes
+    out of the reference distribution and bias it upward. The 5-crash rule only decides whether a
+    *user* route's percentile is shown (``score._fill_percentiles``).
+    """
+    ok = ref["coverage_share"].ge(score.LOW_DATA_COVERAGE)
+    if "type_metadata_complete" in ref:
+        ok &= ref["type_metadata_complete"].astype(bool)
+    in_range = [bin_of(m, float(km)) is not None for m, km in zip(ref["mode"], ref["length_km"])]
+    return ok & pd.Series(in_range, index=ref.index)
 
 
 def threshold_table(ref: pd.DataFrame, candidates=(1, 3, 5, 10)) -> pd.DataFrame:
@@ -270,8 +313,9 @@ def build_percentile_table(ref: pd.DataFrame, target_per_mode: int = TARGET_PER_
     """One row per (mode, merged bin, metric): n_eligible and quantiles 0..100 (101 values)."""
     if "scoring_policy" not in ref or not ref.scoring_policy.eq(score.route_types.POLICY_VERSION).all():
         raise ValueError("Re-score references with the current policy before building percentiles")
-    if "matching_context" in ref and ref.matching_context.nunique(dropna=False)!=1:
+    if "matching_context" in ref and ref.matching_context.nunique(dropna=False) > 1:
         raise ValueError("Reference scoring contexts must match before pooling distributions")
+    context = str(ref["matching_context"].iloc[0]) if len(ref) and "matching_context" in ref else "none"
     rows = []
     for mode in BINS:
         g = ref[ref["mode"].eq(mode)]
@@ -289,7 +333,7 @@ def build_percentile_table(ref: pd.DataFrame, target_per_mode: int = TARGET_PER_
                              "min_reference_routes": score.MIN_REFERENCE_ROUTES,
                              "target_per_mode": target_per_mode,
                              "scoring_policy": score.route_types.POLICY_VERSION,
-                             "matching_context": str(g.matching_context.iloc[0]) if len(g) and "matching_context" in g else "none",
+                             "matching_context": context,
                              "provisional": bool(len(g) < target_per_mode or len(vals) < min_n),
                              "quantiles": q})
     return pd.DataFrame(rows)
@@ -311,25 +355,124 @@ def midrank_percentile(value: float, quantiles) -> float | None:
 STATS_PATH = config.PROCESSED_DIR / "reference_sampling_stats.json"
 
 
-def run(target_per_mode: int = TARGET_PER_MODE, max_requests: int = 160, quota_reserve: int = QUOTA_RESERVE,
-        layers=None, build_tables: bool = True) -> dict:
-    """Sample (resumable), score, and write reference_routes (+ percentile table) to data/processed/."""
-    L = layers or score.get_layers()
-    inter = gpd.read_parquet(score.LAYERS_DIR / "intersections.parquet")
-    nodes = candidate_nodes(inter)
-    routes, stats = sample_routes(nodes, target_per_mode=target_per_mode, max_requests=max_requests,
-                                  quota_reserve=quota_reserve)
-    ref = score_references(routes, L) if len(routes) else gpd.GeoDataFrame()
-    ROUTES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if len(ref):
-        ref.to_parquet(ROUTES_PATH, index=False)
-    STATS_PATH.write_text(json.dumps(stats.as_dict() | {"ors_quota": dict(routing.quota)}, indent=1))
-    out = {"routes": ref, "stats": stats}
-    if build_tables and len(ref):
-        table = build_percentile_table(ref, target_per_mode)
-        table.to_parquet(PERCENTILES_PATH, index=False)
-        out["table"] = table
+COHORT_COLS = ["route_id", "mode", "profile", "origin_node", "dest_node", "origin_lon", "origin_lat", "dest_lon",
+               "dest_lat", "straight_km", "length_km", "duration_min", "cache_key", "waytypes_json"]
+DAILY_LIMIT = 200
+
+
+def load_cohort(path: Path | None = None) -> pd.DataFrame:
+    """The current reference cohort (published file) as plain rows with ``geometry_ll`` (EPSG:4326)."""
+    from shapely.geometry import mapping
+
+    path = Path(path) if path else config.PUBLISHED_DIR / "reference_routes.parquet"
+    if not path.exists():
+        return pd.DataFrame(columns=COHORT_COLS + ["geometry_ll"])
+    g = gpd.read_parquet(path)
+    ll = g.to_crs(config.CRS_LATLON).geometry
+    out = pd.DataFrame({c: g[c] if c in g else None for c in COHORT_COLS})
+    if "original_cache_key" in g:
+        out["original_cache_key"] = g["original_cache_key"]
+    out["geometry_ll"] = [mapping(x) for x in ll]
     return out
+
+
+def status_table(ref: pd.DataFrame) -> pd.DataFrame:
+    """Routes and eligible routes per mode x bin (current BINS), plus out-of-range routes."""
+    rows = []
+    for mode, bins in BINS.items():
+        g = ref[ref["mode"].eq(mode)]
+        for lo, hi in bins:
+            inb = g[[bin_of(mode, float(k)) == (lo, hi) for k in g["length_km"]]]
+            rows.append({"mode": mode, "bin": bin_label(lo, hi), "routes": len(inb),
+                         "target": math.ceil(TARGET_PER_MODE / len(bins)),
+                         "eligible": int(inb["eligible"].sum()) if "eligible" in inb else None})
+        out = g[[bin_of(mode, float(k)) is None for k in g["length_km"]]]
+        if len(out):
+            rows.append({"mode": mode, "bin": "outside bins", "routes": len(out), "target": 0, "eligible": 0})
+    return pd.DataFrame(rows)
+
+
+def estimate_days(ref: pd.DataFrame, routes_added: int, live_requests: int,
+                  target_per_mode: int = TARGET_PER_MODE, reserve: int = QUOTA_RESERVE) -> dict:
+    """Routes still needed and days of top-ups at (daily limit - reserve) requests per day."""
+    needed = 0
+    for mode in BINS:
+        n = sum(bin_of(mode, float(k)) is not None for k in ref.loc[ref["mode"].eq(mode), "length_km"])
+        needed += max(0, target_per_mode - n)
+    yield_ = routes_added / live_requests if live_requests else 0.9
+    per_day = (DAILY_LIMIT - reserve) * max(yield_, 0.1)
+    return {"routes_needed": needed, "routes_per_request": round(yield_, 2),
+            "estimated_days": math.ceil(needed / per_day) if needed else 0}
+
+
+def topup(max_requests: int = 150, reserve: int = QUOTA_RESERVE, *, publish_tables: bool = True,
+          target_per_mode: int = TARGET_PER_MODE, layers=None, get_routes=None, cohort: pd.DataFrame | None = None,
+          nodes: pd.DataFrame | None = None, failures_path: Path | None = None, refresh_presets: bool = True) -> dict:
+    """Daily top-up: sample new pairs toward ``target_per_mode`` (most under-filled bins first), then
+    re-score the whole cohort offline, rebuild the percentile tables and (optionally) publish them.
+
+    * Refuses to start (``status == "refused"``) when the last saved ORS quota for today is at or
+      below ``reserve``; stops when ORS reports <= ``reserve`` left or after ``max_requests``.
+    * ``max_requests=0`` is an offline rebuild (no network): re-score + rebuild + publish.
+    * Publication requires one scoring policy and one matching context across the cohort and table,
+      equal to the current layers' (``build_percentile_table`` raises otherwise).
+    """
+    cohort = load_cohort() if cohort is None else cohort
+    saved = routing.saved_quota()
+    if max_requests > 0 and saved.get("remaining") is not None and saved["remaining"] <= reserve:
+        return {"status": "refused", "reason": f"ORS reports {saved['remaining']} requests left today "
+                f"(reserve {reserve}); try after the daily reset.", "quota": saved}
+    if saved and not routing.quota:
+        routing.quota.update({k: v for k, v in saved.items() if k in ("limit", "remaining", "reset")})
+    new = pd.DataFrame()
+    stats = SampleStats(stop_reason="offline rebuild")
+    if max_requests > 0:
+        if nodes is None:
+            nodes = candidate_nodes(gpd.read_parquet(score.LAYERS_DIR / "intersections.parquet"))
+        new, stats = sample_routes(nodes, target_per_mode=target_per_mode, max_requests=max_requests,
+                                   get_routes=get_routes, failures_path=failures_path,
+                                   quota_reserve=reserve, existing=cohort)
+    keep = [c for c in COHORT_COLS + ["original_cache_key", "geometry_ll"] if c in cohort or c in new]
+    allr = pd.concat([cohort.reindex(columns=keep), new.reindex(columns=keep)], ignore_index=True)
+    assert allr["route_id"].is_unique, "duplicate reference route ids"
+    L = layers or score.get_layers()
+    ref = score_references(allr, L)
+    table = build_percentile_table(ref, target_per_mode)
+    ctx = L.data_version.get("matching_context", "none")
+    if len(ref) and not (ref["matching_context"].eq(ctx).all() and table["matching_context"].eq(ctx).all()
+            and table["scoring_policy"].eq(score.route_types.POLICY_VERSION).all()):
+        raise ValueError("Reference scoring policy/matching context differs from the current layers")
+    ROUTES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ref.to_parquet(ROUTES_PATH, index=False)
+    table.to_parquet(PERCENTILES_PATH, index=False)
+    STATS_PATH.write_text(json.dumps(stats.as_dict() | {"ors_quota": dict(routing.quota)}, indent=1))
+    published = publish() if publish_tables else []
+    if publish_tables:
+        score._PCT_TABLE = None
+    presets_refreshed = False
+    if publish_tables and refresh_presets:
+        from . import presets
+        presets_refreshed = presets.refresh_offline(layers=L)
+    left = routing.quota.get("remaining")
+    return {"status": "ok", "stop_reason": stats.stop_reason, "live_requests": stats.live_requests,
+            "routes_added": len(new), "requests_left": left, "routes": ref, "table": table, "stats": stats,
+            "status_table": status_table(ref), "published": [e["path"] for e in published],
+            "presets_refreshed": presets_refreshed,
+            **estimate_days(ref, len(new), stats.live_requests, target_per_mode, reserve)}
+
+
+def print_status(out: dict) -> None:
+    if out["status"] != "ok":
+        print(f"Top-up refused: {out['reason']}")
+        return
+    print(f"Stop reason: {out['stop_reason']}. Live ORS requests: {out['live_requests']}; "
+          f"routes added: {out['routes_added']}; ORS requests left today: {out['requests_left']}")
+    print(out["status_table"].to_string(index=False))
+    elig = out["routes"].groupby("mode")["eligible"].sum().astype(int).to_dict()
+    print(f"Eligible references per mode: {elig}")
+    print(f"Routes still needed for {TARGET_PER_MODE}/mode: {out['routes_needed']} "
+          f"(~{out['estimated_days']} more day(s) of top-ups at {out['routes_per_request']} routes/request)")
+    print(f"Published: {out['published'] or 'nothing'}; presets refreshed: {out['presets_refreshed']}")
 
 
 def publish(paths=(PERCENTILES_PATH, ROUTES_PATH), size_limit_mb: float = 50.0) -> list[dict]:
@@ -365,20 +508,28 @@ def publish(paths=(PERCENTILES_PATH, ROUTES_PATH), size_limit_mb: float = 50.0) 
     return done
 
 
-def main() -> None:
+def main(argv=None) -> None:
     import argparse
 
-    p = argparse.ArgumentParser(description="Phase 4 reference routes (resumable; uses the ORS cache).")
-    p.add_argument("--target", type=int, default=TARGET_PER_MODE)
-    p.add_argument("--max-requests", type=int, default=160)
-    p.add_argument("--reserve", type=int, default=QUOTA_RESERVE)
-    p.add_argument("--publish", action="store_true")
-    a = p.parse_args()
+    p = argparse.ArgumentParser(description="Phase 4 reference routes (resumable; uses the versioned ORS cache).")
+    sub = p.add_subparsers(dest="command", required=True)
+    t = sub.add_parser("topup", help="sample new routes toward 200/mode, re-score all, rebuild and publish tables")
+    t.add_argument("--max-requests", type=int, default=150)
+    t.add_argument("--reserve", type=int, default=QUOTA_RESERVE)
+    t.add_argument("--no-publish", action="store_true")
+    r = sub.add_parser("rebuild", help="offline: re-score the cohort, rebuild and publish tables (no ORS)")
+    r.add_argument("--no-publish", action="store_true")
+    a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    out = run(a.target, a.max_requests, a.reserve)
-    print(json.dumps(out["stats"].as_dict(), indent=1))
-    if a.publish:
-        print(json.dumps(publish(), indent=1))
+    if a.command == "topup":
+        if a.max_requests <= 0:
+            p.error("--max-requests must be positive (use `rebuild` for an offline rebuild)")
+        out = topup(a.max_requests, a.reserve, publish_tables=not a.no_publish)
+    else:
+        out = topup(0, publish_tables=not a.no_publish)
+    print_status(out)
+    if out["status"] != "ok":
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

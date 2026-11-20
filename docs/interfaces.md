@@ -398,7 +398,7 @@ St. George Ferry Terminal resolve to the right place. "Central Park" resolves to
 park with an odd label ("6601 CENTRAL PARK NEAR CENTRAL PARK W"); its top autocomplete suggestion is
 the zoo's garden. With at least 9/10 correct, no ORS geocoding fallback was added.
 
-### `crash_points` (pending data)
+### `crash_points` (pending data; Nov 20 recreation did not verify, see Phase 5 part 2)
 
 `RouteScore.crash_points` is `null` until a crash-level assignment file is published. To build it,
 publish Phase 2a's `crashes_snapped.parquet` from the same build as the published layers (its
@@ -424,10 +424,9 @@ Owner: Osvaldo. Code: `src/crashcommute/reference.py` (sampling, scoring, tables
   cache (`data/raw/reference_failures.json`); routes outside all bins are discarded. Re-running replays
   from the caches and only requests new pairs: `python -m crashcommute.reference --max-requests N`.
   It stops at the request budget, when ORS reports ≤ 25 requests left today, or at the target.
-- **Length bins (ORS km):** walk 0.5–1, 1–2, 2–3, 3–5; bike 1–3, 3–5, 5–8, 8–12, 12–20; drive 2–5, 5–10,
-  10–15, 15–25, 25–40. **Target: 200 routes per mode** (ORS key: 200 requests/day).
-- **Eligibility:** `coverage_share >= 0.5` and not `low_data` (which includes the 5-crash rule). Reference
-  distributions use eligible reference routes only.
+- **Length bins (ORS km):** *superseded Nov 20, see Phase 5 part 2 below* (now three per mode).
+  **Target: 200 routes per mode** (ORS key: 200 requests/day).
+- **Eligibility:** *superseded Nov 20*: reference routes no longer need 5 crashes (see Phase 5 part 2).
 - **Bin merging:** while a bin has < 50 eligible routes, merge the bin with the fewest eligible routes into
   its adjacent bin with fewer eligible routes (ties: the shorter one). With ~50 routes per mode (Nov 18)
   every mode collapses to one bin.
@@ -565,3 +564,99 @@ Current cohort: eligible walk/bike/drive = **6/37/50**. The 50-eligible-referenc
 minimum remains enforced, so walking and cycling have null percentiles. Coverage
 is deliberately incomplete beyond the queried corridors and for ambiguous or
 unsupported structures. No NYC-wide sidewalk completeness is claimed.
+
+
+## Phase 5 part 2 — Nov 20 (Osvaldo): top-ups, walking sidewalk fallback, crash points, presets
+
+Current scoring policy: **`waytype-parent-links-v3`** (`route_types.POLICY_VERSION`). Tables built with
+v2 or older are refused by `percentile_row`.
+
+### Reference bins, eligibility and the top-up CLI
+
+- **Bins (ORS km, lower bound inclusive, last bin's upper bound inclusive):** walk 0.5–1.5, 1.5–3, 3–5;
+  bike 1–4, 4–8, 8–20; drive 2–8, 8–15, 15–40. Target 200 routes per mode (≈67 per bin).
+- **Reference eligibility** (`reference.reference_eligible`): `coverage_share >= 0.5`, complete ORS waytype
+  intervals, and a length inside the mode's bins. **The crash count is not used**: filtering references by
+  count would let short routes in only when their rates are high. The 5-crash rule
+  (`LOW_DATA_MIN_CRASHES`) now only decides whether a *user* route's percentile is shown. The
+  50-eligible-reference minimum after bin merging is unchanged.
+- **Top-up:** `python -m crashcommute.reference topup --max-requests N [--reserve 25] [--no-publish]`
+  loads the published cohort, samples new OD pairs toward 200 per mode (the most under-filled mode × bin
+  first; random stream seeded with `5500 + cohort size`, so an interrupted run replays from the cache),
+  stops at N requests or when ORS reports ≤ 25 left, and refuses to start when the saved quota
+  (`data/raw/ors_cache/quota.json`, valid until ORS's reset time) is ≤ 25. It then re-scores every route
+  offline, rebuilds both tables, checks one scoring policy and one matching context equal to the current
+  layers, publishes, re-scores the preset commutes offline and prints routes per mode × bin, eligible
+  counts, requests left and the estimated days to the target.
+  `python -m crashcommute.reference rebuild` does the same with no ORS requests.
+- ORS requests always ask for `extra_info: ["waytype"]` and use the versioned cache key
+  (`...|extras=waytype-v1`). Routes without complete intervals stay ineligible.
+- `reference_routes.parquet` adds `type_metadata_complete` and `in_reference_length_range`; routes outside
+  the bins keep null `bin`.
+
+### Walking sidewalk / crossing fallback (`sidewalk_fallback.py`, policy v3)
+
+Applies only to **walk** routes, to ORS waytype **7** pieces that the explicit links (`footway_links`,
+v2) leave unresolved. **Explicit links always take precedence.** Unknown type 0, paths, cycleways,
+steps, ferries are unchanged; type-7 pieces within 15 m of a limited-access bridge or tunnel keep the
+existing bridge rules (unverified). Candidate streets are non-limited-access surface segments that are
+not tagged bridge/tunnel.
+
+1. **Crossings** (per original ORS edge): a type-7 edge shorter than 30 m whose nearest street within
+   15 m (of the edge midpoint) is at ≥ 60° to it takes the nearest surface intersection within 15 m of the
+   edge. Edges without such an intersection fall through to the sidewalk rule.
+2. **Sidewalks** (per 10 m piece): candidates are streets within 15 m running within 20° of the piece.
+   - All candidates share a normalized street name (`name_norm`, split on `|`) → the piece takes that
+     street: every same-named segment within 20° and within 40 m of the piece, **plus** same-named
+     parallel carriageways crossed by the piece's perpendicular (within 15 m along it) that lie within 40 m
+     laterally of a carriageway already taken (chained). On ordinary streets this equals the 40 m rule;
+     on wide boulevards (Queens Blvd with service roads is ~60 m across) it reaches the far side, so both
+     sidewalks report the same street.
+   - Different names → the nearest candidate's street is taken only if the nearest differently-named
+     candidate is at least 2× farther (and strictly farther); otherwise the piece stays unverified.
+   - No candidate within 15 m → unverified (park paths, plazas, esplanades away from streets).
+3. Matched elements join the route's element set and are **deduplicated** before crashes, people,
+   hourly totals and hotspots. Segments still need ≥ 50% of their length within 20 m of the route's road
+   pieces plus the sidewalk pieces that selected them, projected onto the segment (as for explicit
+   sidewalks). Sidewalk pieces do not add nearby intersections; only crossings add intersections.
+   Hotspots for fallback elements need `hotspot_elements` membership **and** the 25 m footprint
+   proximity to the pieces that selected the element (Youni's footway rule).
+4. Data notes: "Sidewalk sections take the crashes recorded on the street beside them (both sides of the
+   street)." and, for crossings, "Street crossings take the crashes recorded at the intersection they
+   cross."
+
+Known limit: a park walkway that runs within 15 m of a parallel street (e.g. the Hudson River Park
+walkway beside West St) is treated as that street's sidewalk; see notebook 08.
+
+### `crashes_snapped` recreation (`crashes_snapped.py`)
+
+`python -m crashcommute.crashes_snapped [--publish]` re-runs `snap.assign_crashes` (25 m) on the Phase 1
+crashes with the published `segments.parquet`/`intersections.parquet`, re-aggregates with the Phase 2a code
+and compares exactly with the published aggregates and the Phase 2a outcome totals. It publishes a slim
+file only if every check passes. **Nov 20: not verified** — intersections and outcome totals match, but 128
+crashes at exact distance ties between same-named neighbouring segments land on the other segment (120
+segments, 416 hourly rows); see `data/reports/crashes_snapped_verification.md`. Nothing was published and
+`RouteScore.crash_points` remains null. Planned slim columns (≤ 45 MB, surface elements only):
+`collision_id`, `element_type` (`intersection`/`segment`), `element_id`, `outcome`, `latitude`, `longitude`,
+`crash_date`, `hour`, `time_unknown`, `severity`, `walk`, `bike`, `bike_vehicle_any`, `drive_injury`, `fatal`,
+`persons_injured`, `persons_killed`, `ped_*`, `cyc_*`, `mot_*`.
+
+### Preset commutes (`presets.py`, `data/published/preset_commutes.json`)
+
+Twelve fixed commutes (4 per mode) so the website and app never depend on live routing. Top level:
+`generated_at`, `scoring_policy`, `matching_context`, `note`, `presets`. Each preset: `id`, `mode`, `title`,
+`description` (one sentence), `origin`/`destination` (`label`, `lon`, `lat`, `confidence`, `borough`,
+`source`), `geocode_notes` (when fixed coordinates replaced a wrong GeoSearch match), `ors_routes`
+(geometry, length, duration and **waytype intervals** of every ORS route, so presets can be re-scored
+offline) and `result` (the full `score_route` result: all alternatives with scores, hotspots, notes,
+percentiles; `crash_points` null for now).
+
+```python
+from crashcommute import presets
+presets.list_presets()                 # id, mode, title, description, endpoints, main-route figures
+presets.load_preset("bike-williamsburg-union-square")["result"]   # ScoreResult dict
+```
+
+Both read only the published file. `presets.build()` (≈12 ORS requests, cached) creates it;
+`presets.refresh_offline()` re-scores it from the stored routes and runs after every reference rebuild.
+

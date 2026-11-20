@@ -522,6 +522,40 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         fs,fn=resolve(edges,L.footways,L.surface)
         forced_segments[subset]=fs;forced_nodes[subset]=fn
     verified_footway=(forced_segments>=0)|(forced_nodes>=0)
+    # Policy v3: geometric sidewalk/crossing fallback for walking type-7 pieces that the explicit
+    # links leave unresolved (explicit links take precedence). Pieces on limited-access bridges or
+    # tunnels keep the existing bridge rules.
+    fallback_segments: dict[int, tuple[int, ...]] = {}
+    fallback_nodes: dict[int, int] = {}
+    if mode == 'walk':
+        from . import sidewalk_fallback
+        todo = np.flatnonzero((piece_types == 7) & ~verified_footway)
+        if len(todo):
+            structures = L.la[L.la["kind"].isin(["bridge", "tunnel"])]
+            _, sd = _nearest(structures, mids[todo], sidewalk_fallback.SIDEWALK_M)
+            todo = todo[~np.isfinite(sd)]
+        if len(todo):
+            edge_of_piece = np.concatenate([np.full(len(part[2]), e) for e, part in enumerate(parts)])
+            edge_len = np.hypot(*(np.diff(np.asarray(line.coords)[:, :2], axis=0)).T)
+            fallback_segments, fallback_nodes = sidewalk_fallback.resolve(
+                a, b, todo, edge_of_piece, edge_len, L.surface, L.nodes)
+    fallback_sidewalk = np.zeros(len(plen), dtype=bool)
+    fallback_sidewalk[list(fallback_segments)] = True
+    fallback_crossing = np.zeros(len(plen), dtype=bool)
+    fallback_crossing[list(fallback_nodes)] = True
+    # Element -> route pieces that selected it (explicit links and fallback, deduplicated later).
+    seg_pieces: dict[int, list[int]] = {}
+    node_pieces: dict[int, list[int]] = {}
+    for i in np.flatnonzero(forced_segments >= 0):
+        seg_pieces.setdefault(int(forced_segments[i]), []).append(int(i))
+    for i in np.flatnonzero(forced_nodes >= 0):
+        node_pieces.setdefault(int(forced_nodes[i]), []).append(int(i))
+    for i, targets in fallback_segments.items():
+        for t in targets:
+            seg_pieces.setdefault(int(t), []).append(int(i))
+    for i, t in fallback_nodes.items():
+        node_pieces.setdefault(int(t), []).append(int(i))
+    verified_footway = verified_footway | fallback_sidewalk | fallback_crossing
     is_unverified &= ~verified_footway
     # Supported footways NEVER enter the generic nearest-road path.
     allowed = np.isin(piece_types,list(route_types.ROAD_TYPES))
@@ -552,7 +586,11 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     la_people = {p: 0.0 for p in PEOPLE}
     la_scored_km = 0.0
     notes: list[str] = [BASE_NOTE]
-    if verified_footway.any():
+    if fallback_sidewalk.any():
+        notes.append(sidewalk_fallback.SIDEWALK_NOTE)
+    if fallback_crossing.any():
+        notes.append(sidewalk_fallback.CROSSING_NOTE)
+    if ((forced_segments >= 0) | (forced_nodes >= 0)).any():
         notes.append("Verified sidewalk links use explicit parent-segment records; verified crossings use explicit junction records. These are street/junction context, not proof that crashes occurred on the footway.")
     if is_path.any():
         notes.append("Independent paths, tracks, cycleways, steps, ferries or construction sections are outside this road-based crash layer; nearby road counts are not assigned to them.")
@@ -619,10 +657,10 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     # Only each authorized parent can use its projected footway coverage.
     from shapely.ops import substring, unary_union
     selected=set(int(v) for v in msegs.segment_id)
-    for target in sorted(set(forced_segments)-{-1}):
+    for target in sorted(seg_pieces):
         row=L.surface[L.surface.segment_id.eq(target)].iloc[0]
         pieces=[]
-        for i in np.flatnonzero(forced_segments==target):
+        for i in seg_pieces[target]:
             start,end=(row.geometry.project(Point(p)) for p in (a[i],b[i]))
             projected=substring(row.geometry,min(start,end),max(start,end))
             if projected.geom_type=='LineString':pieces.append(projected)
@@ -630,7 +668,7 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         if pieces and row.geometry.intersection(unary_union(pieces).buffer(MATCH_M)).length/row.geometry.length>=SEGMENT_SHARE:
             selected.add(int(target))
     msegs=L.surface[L.surface.segment_id.isin(selected)]
-    junctions=set(int(v) for v in mnodes.node_id)| (set(forced_nodes)-{-1})
+    junctions=set(int(v) for v in mnodes.node_id)| set(node_pieces)
     mnodes=L.nodes[L.nodes.node_id.isin(junctions)]
     tc,ic,fc=MODE_COLS[mode]
     for g in (msegs,mnodes):
@@ -681,12 +719,12 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
     if verified_footway.any() and L.hotspot_elements is None:
         notes.append('Hotspot membership evidence is unavailable for verified footway contexts; no hotspot hits are inferred for them.')
     if L.hotspot_elements is not None:
-        for kind,targets,accepted in (('segment',forced_segments,set(seg_ids)),('node',forced_nodes,set(node_ids))):
-            for target in (set(targets)-{-1}) & accepted:
+        for kind,targets,accepted in (('segment',seg_pieces,set(seg_ids)),('node',node_pieces,set(node_ids))):
+            for target in set(targets) & accepted:
                 member=L.hotspot_elements
                 ids=set(member.loc[member.element_type.eq(kind)&member.element_id.eq(target),'hotspot_id'])
                 if not ids:continue
-                indexes=np.flatnonzero(targets==target)
+                indexes=targets[target]
                 context=MultiLineString([[a[i],b[i]] for i in indexes])
                 for h in L.hotspots[L.hotspots.hotspot_id.isin(ids)].itertuples():
                     distance=float(h.geometry.distance(context))

@@ -42,10 +42,10 @@ def seg_row(sid, xy0, xy1, la=False, corridor=None, oneway=False, **counts):
 @pytest.fixture(scope="module")
 def layers():
     segs = gpd.GeoDataFrame([
-        seg_row(1, (0, 0), (200, 0), walk=4, walk_injury=3, walk_fatal=1, drive_all=20, drive_injury=6,
+        seg_row(1, (0, 0), (200, 0), name_norm="MAIN ST", walk=4, walk_injury=3, walk_fatal=1, drive_all=20, drive_injury=6,
                 drive_fatal=1, bike=2, bike_injury=2, ped_injured=3, ped_killed=1, persons_injured=9, persons_killed=1),
-        seg_row(2, (200, 0), (400, 0), walk=2, walk_injury=2, drive_all=10, drive_injury=3, persons_injured=3),
-        seg_row(3, (200, 0), (200, 100), walk=50, walk_injury=50, drive_all=99, persons_injured=50),  # cross street
+        seg_row(2, (200, 0), (400, 0), name_norm="MAIN ST", walk=2, walk_injury=2, drive_all=10, drive_injury=3, persons_injured=3),
+        seg_row(3, (200, 0), (200, 100), name_norm="CROSS ST", walk=50, walk_injury=50, drive_all=99, persons_injured=50),  # cross street
         seg_row(10, (0, 300), (400, 300), la=True, corridor="TEST EXPY", oneway=True),
         seg_row(11, (0, 600), (400, 600), la=True, corridor="TWO WAY EXPY", oneway=False),
         seg_row(12, (0, 900), (400, 900), la=True, corridor="TEST BRIDGE", oneway=True),
@@ -273,11 +273,13 @@ def test_percentiles_only_for_eligible_routes(layers):
     assert low.percentile is None and low.percentile_bin is None
 
 
-@pytest.mark.parametrize('code,reason',[(4,'independent_path'),(5,'independent_path'),(6,'independent_path'),
-                                      (7,'unverified_path_type'),(8,'independent_path'),(9,'independent_path'),(0,'unverified_path_type')])
-def test_parallel_path_never_inherits_street_records(layers,code,reason):
+# Policy v3: a WALKING footway (type 7) parallel to a street is now a sidewalk of that street
+# (tests/test_sidewalk_fallback.py). Footway is still unverified for bikes; other types for walking.
+@pytest.mark.parametrize('mode,code,reason',[('walk',4,'independent_path'),('walk',5,'independent_path'),('walk',6,'independent_path'),
+                                      ('bike',7,'unverified_path_type'),('walk',8,'independent_path'),('walk',9,'independent_path'),('walk',0,'unverified_path_type')])
+def test_parallel_path_never_inherits_street_records(layers,mode,code,reason):
     geometry={'type':'LineString','coordinates':ll_line((0,8),(400,8))}
-    r=score.score_line(geometry,'walk',layers,waytypes=[[0,1,code]])
+    r=score.score_line(geometry,mode,layers,waytypes=[[0,1,code]])
     assert r.coverage.coverage_share==0 and r.coverage.not_covered_km[reason]==pytest.approx(.4,abs=.001)
     assert r.crashes.total==r.crashes.all_crashes==r.people.persons_injured==r.hourly.total==0
     assert not r.hotspots and not r.matched.segment_ids and not r.matched.intersection_ids
