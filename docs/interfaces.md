@@ -726,3 +726,22 @@ Borough Hall, 3 routes) 2,708 points, 608 KB.
 `walk-jackson-heights-queens-center` (Jackson Heights–Roosevelt Av station coordinates → Queens Center Mall,
 2.3 km). All presets carry `crash_points`; `preset_commutes.json` is 3.8 MB.
 
+
+## Phase 6 — app support (Nov 20, Osvaldo)
+
+No scoring rule changed. Two additions to `score.py`:
+
+* **`RouteScore.sections`** (list, optional): consecutive stretches of the route with one status, for
+  drawing. Each item: `status` (`covered_street`, `covered_highway`, or a not-covered reason:
+  `off_street`, `no_usable_rate`, `port_authority`, `expressway_not_scored_for_mode`, `independent_path`,
+  `unverified_path_type`), `covered` (bool), `km`, `geometry` (GeoJSON LineString, EPSG:4326, simplified to
+  ~1 m). The not-covered km by status equal `coverage.not_covered_km`. Presets published before this field
+  have no `sections`; `score.route_sections(geometry, mode, waytypes)` computes them from the stored ORS route.
+* **`score_route` steps** are public so a UI can show the main route first: `resolve_places` (geocode +
+  network check), `fetch_routes` (ORS, cached), `score_ors_route` (score_line + ORS fields + percentiles),
+  `assemble` (validated `ScoreResult`). `score_route` is these four steps; its output is unchanged.
+
+App (`app/app.py`, `src/crashcommute/app_logic.py`): results are cached per (policy, matching context,
+mode, endpoints rounded to 5 decimals) in memory and in `APP_CACHE_DIR` (gzip JSON). Presets-only mode when
+`ORS_API_KEY` is missing or ORS reports fewer than 20 requests left today (`app_logic.PRESET_RESERVE`).
+

@@ -163,6 +163,7 @@ class RouteScore:
     percentile_reference_n: Optional[int] = None      # eligible reference routes in that bin
     percentile_provisional: Optional[bool] = None     # True while the reference sample is below target
     crash_points: Optional[list[dict[str, Any]]] = None  # individual crashes (needs crash-level data; None until published)
+    sections: Optional[list[dict[str, Any]]] = None   # where the route is covered / not covered (see interfaces.md)
 
 
 @dataclass
@@ -684,6 +685,17 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
                                          rate_per_km_year=None if rate is None else round(rate, 4),
                                          expected_crashes=None if exp is None else round(exp, 2)))
     la_km = float(plen[is_la].sum() / 1000)
+    # Per-piece status for drawing (display only; the counts above are unchanged by this).
+    piece_status = np.full(len(plen), "unverified_path_type", dtype=object)
+    piece_status[is_path] = "independent_path"
+    piece_status[is_off] = "off_street"
+    piece_status[is_expwy] = "expressway_not_scored_for_mode"
+    piece_status[is_surface | verified_footway] = "covered_street"
+    if is_la.any():
+        status_of = {c.corridor: c.status for c in corridors}
+        names = la_cand.iloc[l_idx[is_la]]["corridor"].fillna("(unnamed ramp or link)").to_numpy()
+        piece_status[is_la] = ["covered_highway" if status_of.get(n) == "scored" else status_of.get(n, "no_usable_rate")
+                               for n in names]
 
     # 3. Surface streets: >= 50% of segment length inside a 20 m buffer of the surface pieces.
     seg_ids: list[int] = []
@@ -830,7 +842,36 @@ def score_line(route_geometry, mode: str, layers: Layers | None = None, *, route
         matched=Matched(segment_ids=seg_ids, intersection_ids=node_ids, corridors=corridors),
         low_data=bool(reasons), low_data_reasons=reasons,
         percentile=None, percentile_bin=None, data_notes=notes, crash_points=points,
+        sections=_sections(a, b, plen, piece_status),
     )
+
+
+SECTION_COVERED = ("covered_street", "covered_highway")
+
+
+def _sections(a, b, plen, status) -> list[dict]:
+    """Consecutive route pieces with the same status, as lon/lat LineStrings (simplified to ~1 m)."""
+    if len(plen) == 0:
+        return []
+    _, to_ll = _transformers()
+    out, start = [], 0
+    for i in range(1, len(plen) + 1):
+        if i == len(plen) or status[i] != status[start]:
+            pts = np.vstack([a[start:i], b[i - 1:i]])
+            line = shapely.simplify(LineString(pts), 1.0)
+            xy = np.asarray(line.coords)
+            lon, lat = to_ll.transform(xy[:, 0], xy[:, 1])
+            out.append({"status": str(status[start]), "covered": status[start] in SECTION_COVERED,
+                        "km": round(float(plen[start:i].sum()) / 1000, 3),
+                        "geometry": {"type": "LineString",
+                                     "coordinates": [[round(float(x), 6), round(float(y), 6)] for x, y in zip(lon, lat)]}})
+            start = i
+    return out
+
+
+def route_sections(route_geometry, mode: str, waytypes=None, layers: Layers | None = None) -> list[dict]:
+    """``sections`` for a stored route (e.g. a preset), via the one scorer."""
+    return score_line(route_geometry, mode, layers or get_layers(), waytypes=waytypes).sections
 
 
 def _data_notes(mode, not_cov, corridors, hits, hourly_total, worst, la_km) -> list[str]:
@@ -965,6 +1006,63 @@ def _near_network(place: Place, L: Layers) -> bool:
     return bool(np.isfinite(d[0]))
 
 
+def resolve_places(origin, destination, mode: str, alternatives: bool, L: Layers, geocode_fn=None):
+    """Step 1 of score_route: geocode both ends and check they are on the network.
+    Returns (origin Place, destination Place, None) or (None, None, error dict)."""
+    from . import geocode as gc
+    geocode_fn = geocode_fn or gc.geocode
+    dv = L.data_version
+    places = []
+    for label, q in (("origin", origin), ("destination", destination)):
+        try:
+            places.append(_place(geocode_fn(q)))
+        except gc.GeocodeError as exc:
+            msg = exc.message if label == "origin" else exc.message.replace("That point", "The destination")
+            return None, None, _error(exc.code, f"{label.title()}: {msg}", mode, alternatives, detail=exc.detail,
+                                      data_version=dv)
+    o, d = places
+    for label, p in (("Origin", o), ("Destination", d)):
+        if not _near_network(p, L):
+            return o, d, _error("outside_nyc", f"{label} is not on New York City's street network.", mode,
+                                alternatives, detail=f"lon={p.lon}, lat={p.lat}", origin=o, destination=d,
+                                data_version=dv)
+    return o, d, None
+
+
+def fetch_routes(o: Place, d: Place, mode: str, alternatives: bool, L: Layers, routes_fn=None):
+    """Step 2: ORS routes (cached). Returns (routes, None) or (None, error dict)."""
+    from . import routing as rt
+    routes_fn = routes_fn or rt.get_routes
+    try:
+        return routes_fn((o.lon, o.lat), (d.lon, d.lat), mode, alternatives), None
+    except rt.RoutingError as exc:
+        return None, _error(exc.code, exc.message, mode, alternatives, detail=exc.detail, origin=o, destination=d,
+                            data_version=L.data_version)
+
+
+def score_ors_route(r, mode: str, L: Layers) -> "RouteScore":
+    """Step 3: score one ORS route with score_line and fill its ORS fields and percentiles."""
+    s = score_line(r.geometry, mode, L, route_index=r.route_index, waytypes=r.waytypes)
+    s.ors_profile = r.profile
+    s.distance_km = round(r.distance_km, 3)
+    s.duration_min = None if r.duration_min is None else round(r.duration_min, 1)
+    s.geometry = r.geometry
+    _fill_percentiles(s, mode, matching_context=L.data_version.get("matching_context", "none"))
+    return s
+
+
+def assemble(o: Place, d: Place, mode: str, alternatives: bool, scored: list, L: Layers) -> dict:
+    """Step 4: the validated ScoreResult dict."""
+    from datetime import datetime, timezone
+    result = ScoreResult(schema_version=SCHEMA_VERSION, status="ok", error=None,
+                         query=Query(o, d, mode, bool(alternatives)), routes=scored,
+                         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                         data_version=L.data_version)
+    out = to_dict(result)
+    from_dict(out)
+    return out
+
+
 def score_route(origin, destination, mode: str, alternatives: bool = True, *, layers: Layers | None = None,
                 geocode_fn=None, routes_fn=None) -> dict:
     """Geocode, route and score. Returns a JSON-serializable dict in the ScoreResult schema.
@@ -973,15 +1071,10 @@ def score_route(origin, destination, mode: str, alternatives: bool = True, *, la
     ``{"status": "error", "error": {code, message, detail}, ...}``, never raised:
     invalid_input, no_geocode_match, outside_nyc, geocoder_unavailable, unroutable,
     ors_quota_exhausted, ors_unavailable, missing_api_key, internal_error.
-    ``geocode_fn`` / ``routes_fn`` let tests inject fakes.
+    ``geocode_fn`` / ``routes_fn`` let tests inject fakes. The steps are also public
+    (``resolve_places``, ``fetch_routes``, ``score_ors_route``, ``assemble``) so the app can show
+    the main route before its alternatives are scored.
     """
-    from datetime import datetime, timezone
-
-    from . import geocode as gc
-    from . import routing as rt
-
-    geocode_fn = geocode_fn or gc.geocode
-    routes_fn = routes_fn or rt.get_routes
     if mode not in MODES:
         return _error("invalid_input", f"Mode must be one of: {', '.join(MODES)}.", mode, alternatives)
     try:
@@ -989,40 +1082,15 @@ def score_route(origin, destination, mode: str, alternatives: bool = True, *, la
     except Exception as exc:  # noqa: BLE001
         return _error("internal_error", "Crash data could not be loaded.", mode, alternatives,
                       detail=f"{type(exc).__name__}: {exc}")
-    dv = L.data_version
-    places = []
-    for label, q in (("origin", origin), ("destination", destination)):
-        try:
-            places.append(_place(geocode_fn(q)))
-        except gc.GeocodeError as exc:
-            msg = exc.message if label == "origin" else exc.message.replace("That point", "The destination")
-            return _error(exc.code, f"{label.title()}: {msg}", mode, alternatives, detail=exc.detail, data_version=dv)
-    o, d = places
-    for label, p in (("Origin", o), ("Destination", d)):
-        if not _near_network(p, L):
-            return _error("outside_nyc", f"{label} is not on New York City's street network.", mode, alternatives,
-                          detail=f"lon={p.lon}, lat={p.lat}", origin=o, destination=d, data_version=dv)
+    o, d, err = resolve_places(origin, destination, mode, alternatives, L, geocode_fn)
+    if err:
+        return err
+    routes, err = fetch_routes(o, d, mode, alternatives, L, routes_fn)
+    if err:
+        return err
     try:
-        routes = routes_fn((o.lon, o.lat), (d.lon, d.lat), mode, alternatives)
-    except rt.RoutingError as exc:
-        return _error(exc.code, exc.message, mode, alternatives, detail=exc.detail, origin=o, destination=d,
-                      data_version=dv)
-    scored = []
-    try:
-        for r in routes:
-            s = score_line(r.geometry, mode, L, route_index=r.route_index, waytypes=r.waytypes)
-            s.ors_profile = r.profile
-            s.distance_km = round(r.distance_km, 3)
-            s.duration_min = None if r.duration_min is None else round(r.duration_min, 1)
-            s.geometry = r.geometry
-            _fill_percentiles(s, mode, matching_context=L.data_version.get("matching_context", "none"))
-            scored.append(s)
+        scored = [score_ors_route(r, mode, L) for r in routes]
     except Exception as exc:  # noqa: BLE001
         return _error("internal_error", "The route could not be scored.", mode, alternatives,
-                      detail=f"{type(exc).__name__}: {exc}", origin=o, destination=d, data_version=dv)
-    result = ScoreResult(schema_version=SCHEMA_VERSION, status="ok", error=None,
-                         query=Query(o, d, mode, bool(alternatives)), routes=scored,
-                         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), data_version=dv)
-    out = to_dict(result)
-    from_dict(out)
-    return out
+                      detail=f"{type(exc).__name__}: {exc}", origin=o, destination=d, data_version=L.data_version)
+    return assemble(o, d, mode, alternatives, scored, L)
