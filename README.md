@@ -5,11 +5,24 @@
 A public tool for New York City. Enter an origin and a destination, pick walking,
 cycling, or driving, and see how many reported crashes happened along that route
 from 2021 to 2025: crashes per km for that mode, injuries and deaths, and the
-worst hours. The tool also shows how the route ranks against about 1,000
+worst hours. The tool also shows how the route ranks against a growing set of
 reference routes of similar length. It describes how common *recorded* crashes
 are on a route. It does not measure anyone's personal risk.
 
 Data: NYC Open Data, [Motor Vehicle Collisions – Crashes](https://data.cityofnewyork.us/d/h9gi-nx95) (`h9gi-nx95`).
+
+## Website
+
+[Commute NYC — recorded crashes in context](https://osvalentino.github.io/route_crashes_nyc/)
+
+The Quarto site includes 12 actual preset commutes with route alternatives,
+coverage, recorded crashes/corridor estimates and provisional percentiles.
+The static examples need no API key or live Panel app. The Pages URL is the
+configured deployment target; first activation requires the repository owner to
+select **Settings → Pages → Source: GitHub Actions**. The build/deploy workflow
+publishes subsequent `main` updates automatically when Pages is enabled.
+Until activation, the rendered site is available as the workflow's
+`commute-nyc-site` artifact. See [website setup](site/README.md).
 
 ## Setup
 
@@ -141,12 +154,13 @@ pipeline inputs.
 ## Phase 7 website
 
 The [Quarto website](site/README.md) now has an editorial homepage, data/methods,
-an interactive hotspot explorer, corridor comparisons and a commute-tool introduction.
+an interactive hotspot explorer, corridor comparisons and 12 real preset commutes
+with 29 route choices.
 Preview locally with `quarto preview site --port 8765`; build with `quarto render site`.
 The build uses committed lightweight map/data assets and needs no API keys.
 Planned Pages URL: <https://osvalentino.github.io/route_crashes_nyc/> (not yet deployed).
-The GitHub workflow builds a downloadable review artifact; live deployment and the
-real Panel route app remain separate steps.
+The GitHub workflow builds a downloadable review artifact and deploys main to Pages
+after the owner enables its Actions source. The Panel app deployment remains separate.
 
 ### Phase 5: route scoring (`score_route`)
 

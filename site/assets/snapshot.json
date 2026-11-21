@@ -1,6 +1,10 @@
 {
-  "generator_sha256": "6ee441c2b828742f15cb8a3caf3e289c7c9588e6c4ed0ec7d03941f9d8af7414",
-  "source_manifest_sha256": "c6e5a795a1e0a1e8171ebbfeb0dc20a07d0f51ad056448ebc7f9f5fc1108bfd9",
+  "commutes_generator_sha256": "5700708dbeaa96d890c559c032e08dfa5ba36eab7b35925f95697c9b3674d4ac",
+  "preset_count": 12,
+  "reference_count": 461,
+  "scoring_policy": "waytype-parent-links-v4",
+  "generator_sha256": "aedcf71106cfa57bbf81e8ec4e9b25712f0c4f377b26ad5b5652d9bc5afcd220",
+  "source_manifest_sha256": "fbc4c5936fe12294d88554037e5c2476de906aeb6c635c4e96d7408ec133983e",
   "inputs": [
     {
       "path": "data/published/segments.parquet",
@@ -115,20 +119,91 @@
       }
     },
     {
+      "path": "data/published/crashes_snapped.parquet",
+      "source_path": "recreated by crashcommute.crashes_snapped",
+      "source_manifest": "data/reports/crashes_snapped_verification.md",
+      "bytes": 10624059,
+      "rows": 399498,
+      "sha256": "440af49de1c0e852bdc31dbf31b9841a0c53020a0befd45075a40866057d28f4",
+      "published_at": "2026-11-20T03:44:27+00:00",
+      "phase": "5",
+      "radius_m": 25,
+      "base_inputs": {
+        "segments.parquet": "0385bb1bd27f49c79af061cb7848a0b58b5aa4c2891827d2f22da87a97edbc01",
+        "intersections.parquet": "022b0bf15a9ae494f25265e35ef0d2a382dcec8a1f121c164622418d3f1717a0",
+        "segments_crashes.parquet": "d5a10d5184e46da1f3532eccea62dba95863c79d299f0dfe6fd090157b259f8b",
+        "intersections_crashes.parquet": "e3feb8554edc499c06e5d2672a523bcf2f11a4655230aceb56bf0c6f40e21ec2",
+        "hourly_crashes.parquet": "7059250f0791d3474e724179f164a3fe278697adaeaac697810e615df773ab6e"
+      },
+      "verified": [
+        {
+          "check": "segments_crashes: element ids",
+          "ok": true,
+          "detail": "83,133 elements"
+        },
+        {
+          "check": "segments_crashes: 34 count columns",
+          "ok": true,
+          "detail": "all equal"
+        },
+        {
+          "check": "intersections_crashes: element ids",
+          "ok": true,
+          "detail": "47,223 elements"
+        },
+        {
+          "check": "intersections_crashes: 34 count columns",
+          "ok": true,
+          "detail": "all equal"
+        },
+        {
+          "check": "hourly_crashes",
+          "ok": true,
+          "detail": "536,855 rows"
+        },
+        {
+          "check": "outcome node",
+          "ok": true,
+          "detail": "219,222 (Phase 2a log 219,222)"
+        },
+        {
+          "check": "outcome segment",
+          "ok": true,
+          "detail": "180,276 (Phase 2a log 180,276)"
+        },
+        {
+          "check": "outcome limited_access",
+          "ok": true,
+          "detail": "47,770 (Phase 2a log 47,770)"
+        },
+        {
+          "check": "outcome unsnapped",
+          "ok": true,
+          "detail": "2,341 (Phase 2a log 2,341)"
+        }
+      ],
+      "ties": {
+        "note": "Crashes exactly equidistant (< 1e-6 m) from two or more segments under the Phase 2a rule (sitting on a shared segment endpoint) were assigned to the tied segment that reproduces the published segment and hourly counts exactly (0/1 integer program, fewest moves). No other crash was moved.",
+        "exact_ties": 4681,
+        "moved": 128,
+        "tolerance_m": 1e-06
+      }
+    },
+    {
       "path": "data/published/reference_percentiles.parquet",
       "source_path": "data/processed/reference_percentiles.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 12029,
-      "rows": 6,
-      "sha256": "456d9575cd31e4f098716e1998c7a5f27aee4a7a8b6da643ca8c3d3335330003",
-      "published_at": "2026-11-18T18:05:56+00:00",
+      "bytes": 18796,
+      "rows": 14,
+      "sha256": "6b663cf5de81e2c861426d672cbf7e4af69fde8f569b14a1d4783d8d017b0993",
+      "published_at": "2026-11-21T06:04:42+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v2",
+      "scoring_policy": "waytype-parent-links-v4",
       "source_sha256": {
-        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
-        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
-        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
-        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "score.py": "7acedd4257f533ae9b9592866a2f6895846025c2c0cd3ecb1e43f0ab30586397",
+        "route_types.py": "f5358516811aa52d1f00f9894cb852fa27a941eda5d76eddc7169108b34beb74",
+        "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
+        "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
         "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
       }
@@ -137,20 +212,31 @@
       "path": "data/published/reference_routes.parquet",
       "source_path": "data/processed/reference_routes.parquet",
       "source_manifest": "data/reports/reference_routes_report.md",
-      "bytes": 523103,
-      "rows": 150,
-      "sha256": "26d8c7587ec92e7d101062aa78b7162939b807d48cae31f579089be3ec19ed62",
-      "published_at": "2026-11-18T18:05:56+00:00",
+      "bytes": 1377133,
+      "rows": 461,
+      "sha256": "8bfed1e6ecb9106e8e8783eab560c4647aee0bc90f9a6262fd4d738d8e99f195",
+      "published_at": "2026-11-21T06:04:42+00:00",
       "phase": "4",
-      "scoring_policy": "waytype-parent-links-v2",
+      "scoring_policy": "waytype-parent-links-v4",
       "source_sha256": {
-        "score.py": "aa58f601af9c9ddbd48b6e2c42b37031d38ad8ca0c667d399a3ab165a0fc3111",
-        "route_types.py": "64c568dfcff201aabd384141b54c41809f55bec34eda99f0c16e3e067c23b2bc",
-        "reference.py": "8992447e707a4bfdcc48515231b9e4fe5a6a4345ff1031b5e09cbb4575b471fb",
-        "routing.py": "5a2c6bb1c5f9c72fde59d0b3516d853eb7cb24424f7316d325ee399cc28b8e7c",
+        "score.py": "7acedd4257f533ae9b9592866a2f6895846025c2c0cd3ecb1e43f0ab30586397",
+        "route_types.py": "f5358516811aa52d1f00f9894cb852fa27a941eda5d76eddc7169108b34beb74",
+        "reference.py": "bb100247fb25ebdc7b2c9b5b6f74fc7ff0d163f86db393c2808eb551975c070f",
+        "routing.py": "93274695e50c69de301062527130fdb513cd62fd3e4b2baef39070b714636179",
         "footway_links.py": "4b50fb0d63058c9a84b975cf1ebaed00a8c070b8ee3c4bd21dfa58aa4f32bb80",
         "sidewalk_audit.py": "c68210eb99cdb11beba39a033bc3aecb69a34f5b5a17f974b96cae30cac64960"
       }
+    },
+    {
+      "path": "data/published/preset_commutes.json",
+      "source_path": "crashcommute.presets.build / refresh_offline",
+      "source_manifest": "notebooks/08_phase5_part2.ipynb",
+      "bytes": 4137151,
+      "rows": 12,
+      "sha256": "3c0df0f4b7d8ea1e0f629f6535856c48986ee653ed8d119228c6e78aed6ce9ab",
+      "published_at": "2026-11-21T06:05:17+00:00",
+      "phase": "5",
+      "scoring_policy": "waytype-parent-links-v4"
     }
   ],
   "hotspots": 478,
@@ -171,6 +257,62 @@
     {
       "path": "site/assets/corridors.json",
       "sha256": "f92c85f07fafb4be8d316daeb9107fad91edf55f206582e02fadb76817b713c2"
+    },
+    {
+      "path": "site/assets/commutes/walk-penn-grand-central.svg",
+      "sha256": "64c4fac6439ed111684d8a145ab3bfd6f1cc9608d38578f539a5e62ce4dafb69"
+    },
+    {
+      "path": "site/assets/commutes/walk-jackson-heights-queens-center.svg",
+      "sha256": "7588bb57900ff77c56bc23d14582f99c5f775464d1d0980fc3d1ad2a58bf7859"
+    },
+    {
+      "path": "site/assets/commutes/walk-fordham-bronx-zoo.svg",
+      "sha256": "acb93a9d9f304d2390fbce55681677a6d393ad43fb36acf3097c7d223d19ff9a"
+    },
+    {
+      "path": "site/assets/commutes/walk-atlantic-brooklyn-museum.svg",
+      "sha256": "7b861ba3201e48363293eae66a56de9fce73676413551c9a769d83a42b3dbf34"
+    },
+    {
+      "path": "site/assets/commutes/bike-williamsburg-union-square.svg",
+      "sha256": "75d0e455882e0eea5e8cf675010c6566c4f342cbc8537aa7c4d6595a3c598e62"
+    },
+    {
+      "path": "site/assets/commutes/bike-lic-grand-central.svg",
+      "sha256": "c3df0cbedd741c897dac63bc29bd52fb156bf7463a3430141e4489d705295775"
+    },
+    {
+      "path": "site/assets/commutes/bike-grand-army-city-hall.svg",
+      "sha256": "9589e1d86cdc9660d529502a961ffd4fb69add4be171bdbaeb460bf966482cc9"
+    },
+    {
+      "path": "site/assets/commutes/bike-harlem-columbus-circle.svg",
+      "sha256": "2ae2d8c3a6d42a6673c8cdb36b214ea1ccde49d8001fe3b4f8b66532eb32e657"
+    },
+    {
+      "path": "site/assets/commutes/drive-st-george-borough-hall.svg",
+      "sha256": "e31c074c1890b19aec578755d31a91ed9b11ec8abe2c70e11de9e7fbbe33599d"
+    },
+    {
+      "path": "site/assets/commutes/drive-flushing-jfk.svg",
+      "sha256": "13bb7f594447ae9126564dcbaded47b4748d47dd0bc8187c2c2330e7f4556a5e"
+    },
+    {
+      "path": "site/assets/commutes/drive-riverdale-columbus-circle.svg",
+      "sha256": "a795478f137584dce75f3f5db92d2a80763ec41c96ba53de7c9d8f4c6bb0892e"
+    },
+    {
+      "path": "site/assets/commutes/drive-bay-ridge-coney-island.svg",
+      "sha256": "c844b2ca4c017401bbff15a1a5d8ca4fca23bac3faa5baef30b064fc0d81adcc"
+    },
+    {
+      "path": "site/assets/commutes.json",
+      "sha256": "edf45aee974333db73ed2cba74d99a029e2ffafbf5f7d9806a61103a4a94d540"
+    },
+    {
+      "path": "site/_includes/preset-explorer.qmd",
+      "sha256": "138ccf8fd009e0e8b1b498dea387c3a835acfde889457ebd139ff14f9541b3b3"
     }
   ]
 }

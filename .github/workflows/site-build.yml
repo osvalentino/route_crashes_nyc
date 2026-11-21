@@ -1,25 +1,35 @@
-name: Build Quarto website
+name: Build and deploy Quarto website
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - 'site/**'
+      - 'src/crashcommute/site*.py'
+      - 'data/published/**'
       - '.github/workflows/site-build.yml'
   push:
     branches: [main]
     paths:
       - 'site/**'
+      - 'src/crashcommute/site*.py'
+      - 'data/published/**'
       - '.github/workflows/site-build.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify committed data and website assets
+        run: python src/crashcommute/site_verify.py
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
           version: '1.8.25'
@@ -31,3 +41,44 @@ jobs:
           name: commute-nyc-site
           path: site/_site
           retention-days: 14
+      - name: Package GitHub Pages site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/_site
+  pages-config:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/github-script@v7
+        id: pages
+        with:
+          script: |
+            try {
+              const { data } = await github.rest.repos.getPages(context.repo);
+              const enabled = data.build_type === 'workflow';
+              core.setOutput('enabled', String(enabled));
+              if (!enabled) core.warning('Set Settings > Pages > Source to GitHub Actions, then rerun this workflow.');
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.setOutput('enabled', 'false');
+              core.warning('A repository administrator must enable GitHub Pages with GitHub Actions as its source, then rerun this workflow. Build artifacts are available in the meantime.');
+            }
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.pages-config.outputs.enabled == 'true'
+    needs: [build, pages-config]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
