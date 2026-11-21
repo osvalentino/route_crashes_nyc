@@ -111,7 +111,7 @@ flowchart LR
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 20: three wider bins per mode, `reference topup` CLI; 299 routes (walk 100 / bike 100 / drive 99) scored with policy v4; eligible 97/96/99, all modes comparable (one merged bin each, provisional). ~2 more days of top-ups to 200/mode.*
+- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 21: 461 routes (walk 154 / bike 153 / drive 154) scored with policy v4; eligible 149/148/153. Merged bins: walk 0.5–3 km, bike 4–20 km; walk 3–5, bike 1–4 and all three drive bins stand alone. Provisional; ~1 more day of top-ups to 200/mode.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
 - **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer, tested locally and in its Docker image; Space packaging ready (`app/build_space.sh`). Waiting for the Space to be created and the `ORS_API_KEY` secret set.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Five-page local skeleton implemented Nov 16; hotspot/corridor interactions checked. Deployment and full explorer remain pending.*
@@ -622,3 +622,18 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Space: Docker image built and run locally from `app/build_space.sh` output (presets-only without a key
   works). Not deployed: no Hugging Face token here; steps in `app/README.md`. Space URL placeholders in
   README, `site/commute.qmd` and `app_logic.SPACE_URL`. Tests: 377 passed.
+
+
+### Phase 4 top-up and preset refresh — 2026-11-21 — Osvaldo
+- Fast-forwarded `valentino` to main (PR #13). New ORS day (yesterday's saved quota had expired). Ran
+  `python -m crashcommute.reference topup --max-requests 175`: stopped at the request budget (175 live requests,
+  162 routes added); ORS reported 29 left. Cohort 461: walk 154, bike 153, drive 154; eligible 149/148/153.
+  139 routes to go (~1 more day).
+- Percentile bins after merging (≥ 50 eligible each): walk 0.5–3 km (merged, 99) and 3–5 km (50); bike 1–4 km
+  (51) and 4–20 km (merged, 97); drive 2–8 (52), 8–15 (51), 15–40 km (50), no longer merged. All provisional.
+- Presets re-scored offline (0 requests): crash counts unchanged; percentiles moved with the new bins, most for
+  drives now compared within 2–8 / 8–15 / 15–40 km (e.g. St. George → Borough Hall 52.5 → 38.6, Riverdale →
+  Columbus Circle 18.8 → 5.0, Bay Ridge → Coney Island 37.6 → 53.5). The refresh also stores each route's new
+  `sections` (preset file 3.8 → 4.1 MB). Previous preset/table copies kept in ignored
+  `data/reports/audit/phase5b/*_before_2026-11-21.*`.
+- All 15 published files verified against `data/published/manifest.json`; 377 tests passed.
