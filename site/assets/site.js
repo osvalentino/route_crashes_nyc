@@ -158,3 +158,65 @@ if (document.querySelector('#hotspot-list')) initHotspots().catch(() => {
 if (document.querySelector('#corridor-chart')) initCorridors().catch(() => {
   document.querySelector('#corridor-chart').textContent = 'Data could not load. Read the linked corridor report below.';
 });
+
+async function initCommutes() {
+  const data = await jsonAsset('commutes');
+  const choice = document.querySelector('#preset-choice');
+  const modeButtons = [...document.querySelectorAll('[data-mode]')];
+  const params = new URLSearchParams(location.search);
+  let selected = data.presets.find(p => p.id === params.get('preset')) || data.presets[0];
+  let routeIndex = Math.max(0, Math.min(selected.routes.length-1, Number.parseInt(params.get('route'),10) || 0));
+  const labels = {walk:'Walking',bike:'Cycling',drive:'Driving'};
+  const fmt = (value,digits=1) => value === null || value === undefined ? 'Unavailable' : Number(value).toLocaleString('en-US',{maximumFractionDigits:digits,minimumFractionDigits:digits});
+  const put = (id,text) => {document.getElementById(id).textContent=text;};
+  const reasons = {off_street:'No matching road record',no_usable_rate:'Corridor rate unavailable',port_authority:'Port Authority coverage unavailable',expressway_not_scored_for_mode:'Expressway outside this mode',independent_path:'Independent path outside coverage',unverified_path_type:'Unverified path or road type'};
+  function fillChoices() {
+    choice.replaceChildren();
+    for (const p of data.presets.filter(p => p.mode === selected.mode)) {
+      const option = el('option','',p.title); option.value=p.id; choice.append(option);
+    }
+    choice.value=selected.id;
+    modeButtons.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.mode === selected.mode)));
+  }
+  function render() {
+    const r=selected.routes[routeIndex];
+    const map=document.querySelector('#preset-map'); map.src=`${selected.map}#route-${routeIndex}`;
+    map.alt=`${selected.title}, route ${routeIndex+1}: actual route with covered street, corridor estimate and uncovered sections`;
+    put('preset-mode-label',`${labels[selected.mode]} / ${routeIndex===0 ? 'main route' : `alternative ${routeIndex}`}`);
+    put('preset-title',selected.title); put('preset-description',selected.description);
+    const endpoints=document.querySelector('#preset-endpoints'); endpoints.replaceChildren(document.createTextNode(`A: ${selected.origin.label}`),el('br'),document.createTextNode(`B: ${selected.destination.label}`));
+    const alternatives=document.querySelector('#preset-alternatives'); alternatives.replaceChildren();
+    selected.routes.forEach((_,i) => {
+      const b=el('button','',i===0 ? 'Main route' : `Alternative ${i}`); b.type='button'; b.setAttribute('aria-pressed',String(i===routeIndex));
+      b.addEventListener('click',() => {routeIndex=i;render();}); alternatives.append(b);
+    });
+    put('preset-crashes',fmt(r.crashes.total));
+    put('preset-count-label',selected.mode==='drive' ? 'Recorded crashes + corridor estimates' : `${selected.mode==='walk'?'Pedestrian':'Cyclist / micromobility'} crashes + any corridor estimates`);
+    put('preset-density',fmt(r.metrics.crashes_per_km)); put('preset-coverage',`${fmt(r.coverage.coverage_share*100,0)}%`);
+    put('preset-percentile',r.percentile === null ? 'Unavailable' : fmt(r.percentile));
+    put('preset-trip',`${fmt(r.distance_km,2)} km · ${fmt(r.duration_min,0)} min · ${fmt(r.coverage.covered_km,2)} km covered`);
+    put('preset-comparison',r.percentile === null ? 'No valid reference comparison is available for this route. Unavailable is not a zero percentile.' : `Provisional percentile against ${r.percentile_reference_n} eligible ${r.percentile_bin} ${labels[selected.mode].toLowerCase()} routes. Higher means more recorded crashes per covered km, not higher personal risk.`);
+    const warning=document.querySelector('#preset-warning'); warning.hidden=!r.low_data; warning.textContent=r.low_data_reasons.join(' ');
+    const hours=document.querySelector('#preset-hours'); hours.replaceChildren();
+    const max=Math.max(1,...r.hourly.counts);
+    r.hourly.counts.forEach((n,h) => {const bar=el('span','hour-bar');bar.style.height=`${Math.max(1,100*n/max)}%`;bar.title=`${String(h).padStart(2,'0')}:00 — ${n} crashes`;hours.append(bar);});
+    hours.setAttribute('aria-label',r.hourly.counts.map((n,h) => `${h}:00, ${n}`).join('; '));
+    put('preset-hour-note',`${number(r.hourly.total)} timed surface-street records. Corridor estimates are not included. ${r.hourly.worst_hours.length ? 'Highest recorded hours: '+r.hourly.worst_hours.map(x=>`${String(x.hour).padStart(2,'0')}:00 (${x.count})`).join(', ')+'.' : 'Too few records for the highest-hour summary.'}`);
+    const uncovered=document.querySelector('#preset-uncovered'); uncovered.replaceChildren();
+    Object.entries(r.coverage.not_covered_km).filter(([,km]) => km>0).forEach(([reason,km]) => {const row=el('p','coverage-reason');row.append(el('span','',reasons[reason]||reason.replaceAll('_',' ')),el('strong','',`${fmt(km,3)} km`));uncovered.append(row);});
+    if (!uncovered.children.length) uncovered.append(el('p','preset-caption','The published route has no uncovered length at the reported precision.'));
+    put('preset-injury',`Primary-mode injury crashes / estimates: ${fmt(r.crashes.injury)}. Fatal crashes / estimates: ${fmt(r.crashes.fatal)}. Hotspot clusters nearby: ${r.hotspots.length}; their boundaries are approximate.`);
+    const notes=document.querySelector('#preset-notes');notes.replaceChildren(...r.data_notes.map(n=>el('li','',n)));
+    put('preset-geocode',selected.geocode_notes.length ? 'Endpoint notes: '+selected.geocode_notes.join(' ') : 'Endpoints use the fixed locations recorded with this preset.');
+    document.querySelector('#preset-extra').hidden=false;
+    put('preset-load-status',`Published ${data.generated_at.slice(0,10)} · ${data.reference_count} reference routes · ${labels[selected.mode]} · route ${routeIndex+1} of ${selected.routes.length}`);
+    const url=new URL(location.href);url.searchParams.set('preset',selected.id);url.searchParams.set('route',String(routeIndex));history.replaceState(null,'',url);
+  }
+  modeButtons.forEach(b=>b.addEventListener('click',()=>{selected=data.presets.find(p=>p.mode===b.dataset.mode);routeIndex=0;fillChoices();render();}));
+  choice.addEventListener('change',()=>{selected=data.presets.find(p=>p.id===choice.value);routeIndex=0;render();});
+  fillChoices();render();
+}
+if (document.querySelector('#preset-explorer')) initCommutes().catch(() => {
+  document.querySelector('#preset-load-status').textContent='Interactive data could not load. The first published result and all 12 main-route summaries below remain available.';
+  document.querySelectorAll('#preset-explorer button,#preset-choice').forEach(control=>{control.disabled=true;});
+});

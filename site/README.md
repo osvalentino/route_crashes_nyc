@@ -1,71 +1,66 @@
-# Phase 7 — Commute NYC website
+# Commute NYC website
 
-Quarto website skeleton with five pages: overview, data/methods, hotspot explorer,
-named-corridor comparisons and the planned commute app. Uses local SVG/JSON/CSS/JS;
-no online tiles, external fonts, API keys or live route service are needed.
+Five-page Quarto site: overview, data/methods, hotspot exploration, named-corridor
+comparisons and 12 real preset commutes. The existing paper/forest/vermilion
+visual style is preserved. No external tiles, fonts, API keys or live route service
+are needed for the static site.
 
-## Preview
-
-Install Quarto CLI (tested with 1.8.25), then from the repository root:
+## Preview and regenerate
 
 ```bash
+python -m crashcommute.site_assets
+python src/crashcommute/site_verify.py
 quarto preview site --port 8765
 ```
 
-If Quarto is bundled with RStudio on this Mac but absent from PATH:
+On this Mac, Quarto is also available at
+`/Applications/RStudio.app/Contents/Resources/app/quarto/bin/quarto`.
+`quarto render site` writes ignored `site/_site/`.
 
-```bash
-/Applications/RStudio.app/Contents/Resources/app/quarto/bin/quarto preview site --port 8765
-```
+The generator verifies every published manifest checksum. `site_commutes.py`
+reads the published preset results and reference table without running the scorer
+or making API calls. It exports compact route summaries, one SVG per preset with
+all actual alternatives, a generated include and a no-JavaScript main-route table.
+Background streets use the published OSM geometry in EPSG:32618 to preserve aspect
+ratio; the route sections use the recorded coverage categories. Individual incident
+identifiers and crash-point records are omitted from the website assets.
 
-Render for static hosting:
+Switch walking/cycling/driving, choose a preset and select a route alternative.
+The map, numbers, hourly chart, uncovered reasons and full notes update together.
+Links retain `?preset=...&route=...` for sharing. The initial result and all 12
+main-route summaries remain readable with JavaScript disabled or a failed JSON
+request. Null percentiles remain unavailable; zero percentiles display as zero.
+Hourly charts exclude midnight placeholders and corridor estimates.
 
-```bash
-quarto render site
-```
+`assets/snapshot.json` records generator/input/asset hashes. CI runs the
+standard-library-only `site_verify.py` before rendering. Refresh committed assets
+after updating published data; stale assets fail verification instead of silently
+mixing snapshots. Scoring is policy v4; no analytical output is modified here.
 
-Output is `site/_site/` (ignored). The GitHub workflow `site-build.yml` renders
-and uploads a review artifact for relevant PRs/main pushes; it does **not** deploy.
-The planned GitHub Pages URL is
-<https://osvalentino.github.io/route_crashes_nyc/>. It has not been deployed by
-this implementation. A Pages deployment can use the `_site` output without
-creating another development branch.
+## GitHub Pages
 
-## Update the data illustration and explorer
+Target: https://osvalentino.github.io/route_crashes_nyc/
 
-Small derived assets are committed so a clean clone can render with Quarto alone.
-To refresh them after deliberately changing the published snapshot:
+`.github/workflows/site-build.yml` validates and renders relevant PRs. Main
+pushes additionally upload a Pages artifact, check whether Pages has been enabled,
+and deploy with `actions/deploy-pages`. Only that deployment job receives
+`pages:write` and `id-token:write`. Development stays on `youni`/`valentino`;
+no publishing branch is needed.
 
-```bash
-conda activate crashcommute
-python -m crashcommute.site_assets
-quarto render site
-```
+**First activation requires a repository administrator:**
 
-The generator verifies all nine published data hashes before reading the network,
-hotspots and corridor rates. `assets/snapshot.json` records the published input
-checksums and derived-asset hashes. SVG background roads are simplified by 12 m
-for display; hotspot anchor positions and counts come from the published layer.
-No analytical datasets or cluster assignments are changed. Check headline
-numbers in `.qmd` pages against the snapshot when refreshing data.
+1. Open https://github.com/osvalentino/route_crashes_nyc/settings/pages.
+2. Choose **Build and deployment → Source → GitHub Actions**.
+3. Run **Actions → Build and deploy Quarto website → Run workflow → main**.
+4. Confirm the `deploy` job succeeds and open the Pages URL above.
 
-Hotspot controls search names/IDs, filter parameter stability, select anchors and
-zoom around the selected anchor. A searchable list offers keyboard access. The
-corridor comparison switches crash-involvement groups; the display uses corridors
-with at least 100 total named incidents, and shows the top eight available
-densities. This is a readability filter, not an inferential threshold.
+On Nov 21 the current collaborator had push but no admin permission; both reading
+and creating the Pages configuration returned 404. The repository is private, so
+its owner's account must support Pages for private repositories. No repository
+visibility or billing settings are changed by this workflow. Until first activation,
+CI reports the missing configuration and retains the downloadable
+`commute-nyc-site` build artifact; a successful build alone does not mean the site
+has deployed.
 
-## Structure and scope
-
-- `_quarto.yml`, `_includes/`: shared document template, header and footer.
-- `assets/styles.css`: responsive editorial design, system fonts, reduced-motion
-  support, visible focus and print rules.
-- `assets/site.js`: navigation and local-data interaction; no analytics.
-- `index.qmd`, `methods.qmd`, `hotspots.qmd`, `corridors.qmd`, `commute.qmd`:
-  public-facing content and transparent links to methods/reports.
-
-The commute page explains the future Phase 6 app. It contains no simulated
-scores, live route form or unimplemented app link. Validated preset commutes,
-reference-route percentiles, full citywide mode/year exploration and deployment
-remain later integration work. The website's existing findings work independently
-of the future Panel app.
+The live Panel app is separate and remains awaiting Hugging Face deployment.
+The website offers the real presets instead of a broken placeholder app link.

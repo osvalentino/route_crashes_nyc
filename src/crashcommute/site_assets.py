@@ -74,7 +74,13 @@ def build():
     corridor_fields = ['la_corridor','mode','crashes','without_coords','road_edge_km','rate_available',
                        'rate_status','corridor_named_records','crashes_per_road_edge_km_year']
     (ASSETS / 'corridors.json').write_text(rates[corridor_fields].to_json(orient='records',double_precision=5) + '\n')
-    snapshot = {'generator_sha256': digest(Path(__file__)), 'source_manifest_sha256': digest(published / 'manifest.json'),
+    from . import site_commutes
+    commute_paths, commute_snapshot = site_commutes.export(published, segments, ASSETS)
+    snapshot = {'commutes_generator_sha256': digest(Path(site_commutes.__file__)),
+                'preset_count': len(commute_snapshot['presets']),
+                'reference_count': commute_snapshot['reference_count'],
+                'scoring_policy': commute_snapshot['scoring_policy'],
+                'generator_sha256': digest(Path(__file__)), 'source_manifest_sha256': digest(published / 'manifest.json'),
                 'inputs': manifest['files'], 'hotspots': len(hotspots),
                 'parameter_sensitive': int(hotspots.parameter_sensitive.sum()),
                 'diffuse_extent': int(hotspots.diffuse_extent.sum()),
@@ -82,7 +88,8 @@ def build():
                 'corridor_incidents': int(rates.loc[rates['mode'].eq('drive_all'), 'crashes'].sum()),
                 'corridors_with_rates': int(rates.loc[rates['mode'].eq('drive_all'), 'rate_available'].sum()),
                 'assets': [{'path': f'site/assets/{name}', 'sha256': digest(ASSETS / name)}
-                           for name in ['nyc-network.svg','hotspots.json','corridors.json']]}
+                           for name in ['nyc-network.svg','hotspots.json','corridors.json']] +
+                          [{'path':str(path.relative_to(config.ROOT)), 'sha256':digest(path)} for path in commute_paths]}
     (ASSETS / 'snapshot.json').write_text(json.dumps(snapshot,indent=2)+'\n')
     print(f"Built website assets: {len(hotspots)} hotspots, {len(rates)} corridor/mode rows; published hashes verified.")
 
