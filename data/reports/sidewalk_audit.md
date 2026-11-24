@@ -1,5 +1,7 @@
 # Walking-sidewalk attribution audit — 2026-11-18
 
+> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). Current published scoring is v4 with 461 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
+
 All 50 walking reference routes were checked. This screening audit itself changes no scores, published Parquets, percentile tables or ORS responses. No ORS quota was used. Five Overpass queries cover the routes and nearby roads; raw responses and detailed tables remain ignored.
 
 | Category | Route-edge records | Route km | Routes touched |

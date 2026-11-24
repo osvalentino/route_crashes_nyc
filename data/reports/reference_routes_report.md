@@ -1,48 +1,66 @@
-# Phase 4: corrected reference routes and percentiles
+# Phase 4: current reference routes and comparison rules
 
-Updated Nov 18, 2026. Current scoring policy: `waytype-parent-links-v2`. This replaces the earlier distance-only results; the original report is preserved locally under ignored `data/reports/audit/matching/`. Historical notebook outputs are labelled as superseded.
+Editorial review: November 24, 2026. Published route/preset snapshot: November 21, 2026. Current policy: **`waytype-parent-links-v4`**. This report replaces the earlier v2/150-route status. No route scores or analytical files were changed for this editorial update.
 
 ## Current cohort
 
-The same 150 origin/destination pairs were refreshed with primary ORS routes and original-coordinate waytype intervals. Each mode retains 50 routes; the eventual target remains 200 per mode. Geometry may change when ORS is refreshed. No new OD sampling was used for this correction.
+The sampler draws primary ORS routes between network intersections in mode-specific length bands. Sampling is reproducible and cached, with daily top-ups; this is not a representative sample of actual NYC journeys. All user/reference scoring uses `score.score_line`.
 
-| Mode | Previously eligible | Corrected eligible | Percentile available |
-|---|---:|---:|---|
-| walk | 36 | 6 | No: fewer than 50 eligible references |
-| bike | 43 | 37 | No: fewer than 50 eligible references |
-| drive | 50 | 50 | Yes, provisional |
+| Mode | Sampled | Complete type intervals | Eligible for reference distribution |
+|---|---:|---:|---:|
+| walk | 154 | 154 | 149 |
+| bike | 153 | 152 | 148 |
+| drive | 154 | 154 | 153 |
 
-149 responses have complete type intervals. One bike response has a gap; its row is retained, marked low-data and excluded. ORS explicitly unknown type 0 is unavailable coverage, not permission to borrow a road. Types 4/5/6/8/9/10 are outside this road-based layer; footway type 7 is authorized for walking only when explicit sidewalk-parent or crossing-junction links resolve it. Other footways remain unverified.
+Total: 461 reference routes. Target: 200 sampled routes per mode (600 total), leaving 139 to sample. All current distributions remain provisional. One bicycle response has incomplete type intervals and is retained but excluded.
 
-## Genuine Greenway check
+## Eligibility: reference routes and displayed user percentiles differ
 
-Same live ORS bicycle route from Chambers Street to West 14th Street area, scored with two assumptions. The distance-only control labels every edge as a road; it reproduces the old assumption, not a separate observed crash record.
+- A reference row needs at least 50% coverage, complete original-geometry road-type metadata and length within its mode’s bands. Crash count is deliberately not used; excluding quiet routes would bias the comparison distribution upward.
+- A user-route percentile additionally requires the current low-data screen of at least five primary-mode crashes. A reference can be distribution-eligible while its own user-facing percentile is suppressed.
+- Adjacent length bins merge as needed. Every displayed comparison requires at least 50 eligible references in the final bin; stored 101-point quantiles support approximate mid-rank percentile lookup.
+- Policy and matching-context hashes must agree between the scoring layers and comparison table. Null is unavailable; an available zero percentile is not null.
 
-| Method | Covered share | Assigned incidents | Hotspots | low_data |
-|---|---:|---:|---:|---|
-| Distance-only control | 95.5% | 11 | 1 | false |
-| Path-aware | 5.8% | 1 | 0 | true |
+## Published comparison groups
 
-Lower assignment is not evidence that the route is safer: most of the independent path is outside the available crash layer. Missing per-covered-km metrics stay null when no road section is covered.
+| Mode | Length group | Eligible references | Comparison available | Provisional |
+|---|---|---:|---|---|
+| walk | 0.5-3 km | 99 | True | True |
+| walk | 3-5 km | 50 | True | True |
+| bike | 1-4 km | 51 | True | True |
+| bike | 4-20 km | 97 | True | True |
+| drive | 2-8 km | 52 | True | True |
+| drive | 8-15 km | 51 | True | True |
+| drive | 15-40 km | 50 | True | True |
 
-## Percentile rules
+Primary densities count walking injury/fatal pedestrian crashes, cycling/micromobility-involved crashes, or all crashes for driving, per **covered route km** over 2021–2025. The injury/fatal metric has separate table rows. Do not compare raw densities or percentile values across mode definitions as personal risk.
 
-Eligibility still requires at least 50% route coverage and at least 5 primary-mode incidents. Missing or malformed type intervals also suppress comparison. Existing adjacent-bin merging is retained. The final 50-eligible-route minimum is now enforced even if every bin merges. Walking/cycling distributions are empty and lookup returns null; they are not zero percentiles. Driving has 50 eligible routes and 101-point quantile vectors, marked provisional relative to the 200-route target. Values remain descriptive mid-rank approximations against stored quantiles, not personal risk.
+## What policy v4 assigns
 
-## Reproduction and limits
+ORS waytype intervals stay attached to original route edges. Explicit sidewalk/crossing links take precedence. For unresolved walking footways and bicycle cycleways, geometric fallback can use a nearby parallel surface street (15 m, 20°), subject to name ambiguity checks. Same-named carriageways chain in steps of up to 40 m without a total cross-section width cap. Short crossing edges use the separate junction rule. Full thresholds and structural exceptions are in [the interface contract](../../docs/interfaces.md).
 
-Use `python -m crashcommute.reference_rebuild --max-requests 150 --publish` to refresh the same cohort with a locally configured ORS key, or rerun fully offline when the versioned cache is present. The 25-request reserve is respected; caches are capability-versioned and reused. This session used 151 requests to refresh the 150 OD pairs (including one retry) plus one Greenway probe. No credential is stored in the repository or raw responses.
+These rules intentionally supply adjacent-street context. They do not establish that an incident occurred on a particular sidewalk or protected lane. Park walkways or cycleways beside roads can inherit street records. Unsupported or ambiguous pieces retain unavailable coverage rather than an observed zero. Whole matched network elements are deduplicated before aggregation; their counts can extend beyond the exact route trace.
 
-The original nine Phase 2a/2b/3 published files are unchanged. Updated reference Parquets, their manifest checksums, scoring-policy fields and source fingerprints are in `data/published/`. A new user score refuses old or incompatible percentile tables, including mismatched evidence/base-data context hashes.
+Named limited-access contributions are corridor-density estimates, with route distance, carriageway factor and five-year duration. They are not individually located crashes. Hourly profiles exclude those estimates and exact-midnight placeholders.
 
-This is a conservative protection against road-data leakage, not a new pedestrian crash census. Explicitly linked sidewalks/crossings provide parent-street or junction context, not sidewalk-specific crash observations. Remaining footways and bridge paths stay unverified. Adding more OD pairs alone does not resolve that mapping gap. Route aggregation still counts complete matched elements and includes explicitly labelled corridor estimates; no exposure-adjusted risk is inferred.
+## Real examples and interpretation
 
-Evidence and run status: [rebuild report](route_matching_rebuild.md). Offline read-back and Greenway replay: [notebook 07](../../notebooks/07_matching_correction.ipynb). Detailed incident-free comparisons and pre-correction snapshots remain under ignored `data/reports/audit/matching/`.
+The published preset file contains 12 commutes and 29 route choices. They were refreshed against this cohort. The [static commute page](../../site/commute.qmd) reads their recorded geometry and results without making live routing requests.
 
-## Explicit walking-link overlay
+A high percentile describes a larger primary-mode density within the relevant reference group. Endpoint sampling, covered-km denominators, whole-element attribution and bin merging shape that comparison. There is no travel/exposure denominator, causal treatment evaluation or validated safest-route recommendation. Adding reference routes does not fix reporting gaps or prove lane-level correspondence.
 
-On the same cached routes, 47 of 50 walking references gain coverage; mean
-coverage rises from 24.1% under v1 to 32.8% under v2. Eligible walking references
-rise from 3 to 6. Bike and drive scores are unchanged. Walk/bike comparisons
-remain withheld. No new ORS or Overpass calls were required for this integration.
-See [evidence, scope and tests](footway_integration.md).
+## Reproduction and provenance
+
+Read `data/published/reference_routes.parquet`, `reference_percentiles.parquet` and `preset_commutes.json` with their manifest entries. Their scoring policy and matching context agree. To rebuild from stored reference geometry/metadata under an authorized analytical change:
+
+```bash
+python -m crashcommute.reference rebuild
+```
+
+To extend the cohort, use the quota-aware `reference topup --max-requests N` command with a local ORS key; honor the 25-request reserve. Those commands change published analytical results and are not required to render this website. After any deliberate update, refresh site assets with `python -m crashcommute.site_assets`.
+
+## Historical evidence
+
+The Nov 18 reports and executed notebook 07 record the conservative v1/v2 matching correction on 150 routes; notebook 08 records the v3 stage, and notebook 09 the Nov 20 v4/299-route stage. Their saved results are dated evidence, not the current cohort. In particular, the old Greenway bicycle result of 5.8% coverage does not describe v4: the documented v4 check assigns adjacent West Street context (90.7% coverage, 12 bicycle crashes). This is a methodology change, not evidence that the Greenway’s true crash experience changed.
+
+Historical analyses: [matching review](route_matching_review.md), [rebuild](route_matching_rebuild.md), [explicit-link integration](footway_integration.md). Current consumer rules: [interfaces](../../docs/interfaces.md).
