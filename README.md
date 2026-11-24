@@ -197,8 +197,8 @@ python -m crashcommute.reference rebuild
 
 Bins: walk 0.5-1.5 / 1.5-3 / 3-5 km, bike 1-4 / 4-8 / 8-20 km, drive 2-8 / 8-15 / 15-40 km. Reference
 routes count when at least half their length has crash data (crash count is not used). See
-[notebook 06](notebooks/06_reference_routes.ipynb), [notebook 08](notebooks/08_phase5_part2.ipynb) and
-[the interface contract](docs/interfaces.md).
+[current reference report](data/reports/reference_routes_report.md) and
+[the interface contract](docs/interfaces.md). Executed notebooks record their dated cohorts.
 
 ### Phase 5 part 2: preset commutes, sidewalks, crash points
 
@@ -210,7 +210,7 @@ presets.load_preset("walk-penn-grand-central")  # full score_route result (all O
 
 `data/published/preset_commutes.json` holds the presets' routes, scores, hotspots, notes, percentiles and
 crash points, so the website and app never need live routing. Walking routes on sidewalks and bike routes on
-protected bike lanes take the crashes of the street beside them, across all its carriageways (scoring policy
+cycleways that meet the geometric street-correspondence rule take the crashes of the street beside them, across all its carriageways (scoring policy
 `waytype-parent-links-v4`, `crashcommute.sidewalk_fallback`).
 
 ```bash
@@ -223,55 +223,42 @@ exactly, and publishes `data/published/crashes_snapped.parquet`, which fills eac
 [notebook 09](notebooks/09_phase5_part3.ipynb) and `data/reports/crashes_snapped_verification.md`.
 
 
-### Rebuild reference scores after the path-matching correction
+### Current interpretation and historical matching work
 
-The scorer now requires original-geometry ORS waytype intervals before borrowing
-nearby road counts. Independent paths and unresolved footways are explicitly
-uncovered; verified walking sidewalks/crossings use explicit parent-element links. Old distance-only percentile tables are not compatible.
+The November 21 snapshot uses **v4**: 461 references (walk 154, bike 153,
+drive 154), with 149/148/153 eligible. All modes have provisional comparisons.
+Reference eligibility uses coverage, metadata and length, without a crash-count
+minimum. Showing a user-route percentile additionally requires at least five
+primary-mode crashes. See the [current reference report](data/reports/reference_routes_report.md).
 
-```bash
-python -m crashcommute.reference_rebuild --max-requests 150 --publish
-```
+The [Nov 18 matching reports](data/reports/route_matching_review.md),
+[sidewalk audit](data/reports/sidewalk_audit.md),
+[explicit-link integration](data/reports/footway_integration.md) and notebooks
+07–09 preserve historical snapshots. Their 150/291/299-route figures and old
+Greenway coverage are dated evidence, not the current scorer. V4 adds geometric
+adjacent-street fallback beyond explicit links; it can assign street context to
+separated sidewalks and cycleways. It does not prove lane-level crash location.
 
-Configure `ORS_API_KEY` locally to refresh the same 150-reference OD cohort; the
-metadata-bearing cache is resumable and the 25-request daily reserve is respected.
-With no key/cache, the default zero-request run audits missing types and withholds
-publication. See the [matching review](data/reports/route_matching_review.md),
-[rebuild report](data/reports/route_matching_rebuild.md) and updated data contract.
+### Findings, limitations and follow-up work
 
-The Nov 18 corrected snapshot retains 150 reference OD pairs (50 per mode).
-Eligible under `waytype-parent-links-v2`: walk 6, bike 37, drive 50. Percentile lookup now enforces at least 50
-eligible references: walk/bike comparisons are withheld, not fabricated from tiny
-samples. Their recorded covered-road counts remain available with explicit
-coverage/footway limitations. Driving comparisons are provisional (50/200 target).
-See [the executed correction notebook](notebooks/07_matching_correction.ipynb).
+The [findings page](site/findings.qmd) connects three results: named-road recovery
+adds 13,950 coordinate-rejected incidents to a 61,720-record cohort; 433 of 478
+hotspot clusters are parameter-sensitive; route percentiles depend on coverage,
+mode and the sampled comparison group. These are descriptive findings, not
+exposure-adjusted risk or intervention effects.
 
-### Audit unresolved walking sidewalks
-
-`python -m crashcommute.sidewalk_audit --download` queries OSM around the 50
-walking reference routes; later omit `--download` to reuse the cache offline.
-The audit distinguishes rule-supported parent-street candidates, explicit
-independent paths and ambiguity using semantic tags, side-specific sidewalk
-labels, shared crossing nodes and bridge/tunnel/layer checks. It does not change
-scores or published data. See [the evidence and limitations](data/reports/sidewalk_audit.md).
-Detailed GeoParquet/CSV review files remain under ignored
-`data/reports/audit/sidewalks/`; the report includes three map examples.
-
-### Apply verified sidewalk and crossing links
-
-The walking scorer can recover type-7 coverage through explicit OSM evidence:
-unique parent street segments for sidewalks, unique ground-level junctions for
-crossings. It does not assign arbitrary nearby roads to paths. The reusable
-`footway_links.parquet` and incident-free `hotspot_elements.parquet` are published
-with base-layer checksums; ordinary user routes and references use the same links.
-The layer covers the queried reference-route corridors, not all NYC sidewalks.
-See [integration results and reproduction](data/reports/footway_integration.md).
-
+Proposed next steps are improving location completeness, checking candidate
+places on the ground, and collecting compatible exposure measures before making
+risk claims. Source definitions, exclusions, tie reconciliation and reproduction
+limits are explained on the [methods page](site/methods.qmd).
+Phase 9 content is complete for the current snapshot; owner-controlled Pages
+activation, App deployment and Phase 10 cross-QA remain separate tasks. The full
+citywide year/mode explorer and optional DOT counts remain future work.
 
 ### Phase 6: the route app (Panel, Hugging Face Spaces)
 
-**App:** <https://huggingface.co/spaces/YOUR-HF-USERNAME/how-crash-prone-is-my-commute> (placeholder until the
-Space is created).
+**App hosting:** pending. The real Panel app and Docker package are implemented;
+no verified public Space URL is recorded yet. Set the real URL after deployment.
 
 ```bash
 panel serve app/app.py --show

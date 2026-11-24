@@ -1,5 +1,7 @@
 # Route matching review — 2026-11-18
 
+> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). Current published scoring is v4 with 461 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
+
 Scope: baseline diagnosis and implementation design. The subsequent implementation and re-scoring evidence are recorded in [the rebuild report](route_matching_rebuild.md). This review describes the pre-fix baseline.
 Reviewed main baseline `5be6ab9`, synchronized into local `youni`.
 No live API calls, quota consumption, scoring edits or published-data edits.

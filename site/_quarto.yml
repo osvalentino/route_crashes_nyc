@@ -3,6 +3,7 @@ project:
   output-dir: _site
   render:
     - index.qmd
+    - findings.qmd
     - methods.qmd
     - hotspots.qmd
     - corridors.qmd
