@@ -1,6 +1,7 @@
 """OpenRouteService directions client (Phase 5; reused by Phase 4 reference routes).
 
-* POST https://api.openrouteservice.org/v2/directions/{profile}/geojson
+* POST https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson
+  (HeiGIT retired api.openrouteservice.org on 2026-11-24; it now answers HTTP 410.)
 * Profiles: foot-walking (walk), cycling-regular (bike), driving-car (drive).
 * The key (``ORS_API_KEY`` from ``.env`` / environment) is sent ONLY in the
   ``Authorization`` header, never in the URL, and never appears in errors or logs.
@@ -27,7 +28,7 @@ from . import config
 
 log = logging.getLogger(__name__)
 
-BASE_URL = "https://api.openrouteservice.org/v2/directions"
+BASE_URL = "https://api.heigit.org/openrouteservice/v2/directions"
 PROFILES = {"walk": "foot-walking", "bike": "cycling-regular", "drive": "driving-car"}
 CACHE_DIR = config.RAW_DIR / "ors_cache"
 REQUESTS_PER_MINUTE = 40          # ORS free plan, directions endpoint

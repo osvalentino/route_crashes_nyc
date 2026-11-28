@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-21T06:05:17+00:00",
+ "generated_at": "2026-11-28T01:00:41+00:00",
  "scoring_policy": "waytype-parent-links-v4",
  "matching_context": "99ad3d7deae13addc94caa4f531133b7224fd3d82f5bafd17c36815d48776845",
  "note": "Recorded crashes along fixed example commutes (NYPD, 2021-2025). Not personal risk.",
@@ -1711,8 +1711,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 97.0,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 100.0,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -1724,12 +1724,11 @@
        "The Near 6th Avenue & West 34th Street cluster is spread out (parts are more than 1 km apart).",
        "The route passes a cluster of injury crashes (Near 5th Avenue & East 42nd Street & West 42nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The Near 5th Avenue & East 42nd Street & West 42nd Street cluster is spread out (parts are more than 1 km apart).",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 97.0,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 100.0,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "9a7882f994796fe833e295822747d66b",
@@ -3368,7 +3367,7 @@
       "low_data": false,
       "low_data_reasons": [],
       "percentile": 100.0,
-      "percentile_bin": "0.5-3 km",
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -3378,12 +3377,11 @@
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near 5th Avenue & East 42nd Street & West 42nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The Near 5th Avenue & East 42nd Street & West 42nd Street cluster is spread out (parts are more than 1 km apart).",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
       "percentile_injury_fatal": 100.0,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "657d67f98222d049ec7c89fa67d02297",
@@ -5319,8 +5317,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 83.2,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 88.1,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -5332,12 +5330,11 @@
        "The Near 6th Avenue & West 34th Street cluster is spread out (parts are more than 1 km apart).",
        "The route passes a cluster of injury crashes (Near 5th Avenue & East 42nd Street & West 42nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The Near 5th Avenue & East 42nd Street & West 42nd Street cluster is spread out (parts are more than 1 km apart).",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 83.2,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 88.1,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "eb26c5d31628d55cb241a13a44c32993",
@@ -6199,7 +6196,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:07+00:00",
+    "generated_at": "2026-11-28T01:00:28+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -8731,8 +8728,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 97.0,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 100.0,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -8740,12 +8737,11 @@
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near 74th Street & Broadway & Roosevelt Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 59th Avenue & Queens Boulevard & Woodhaven Boulevard). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 97.0,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 100.0,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "b13a38b2f70db3e638c190a29ed761e9",
@@ -10790,8 +10786,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 97.0,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 100.0,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -10799,12 +10795,11 @@
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near 74th Street & Broadway & Roosevelt Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 59th Avenue & Queens Boulevard & Woodhaven Boulevard). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 97.0,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 100.0,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "b13a38b2f70db3e638c190a29ed761e9",
@@ -12775,8 +12770,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 97.0,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 100.0,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -12784,12 +12779,11 @@
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near 74th Street & Broadway & Roosevelt Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 59th Avenue & Queens Boulevard & Woodhaven Boulevard). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 97.0,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 100.0,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "b13a38b2f70db3e638c190a29ed761e9",
@@ -14144,7 +14138,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:08+00:00",
+    "generated_at": "2026-11-28T01:00:29+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -15884,20 +15878,19 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 90.1,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 92.1,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
        "Street crossings take the crashes recorded at the intersection they cross.",
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near Crotona Avenue & East Fordham Road). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 90.1,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 92.1,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "3827b1a236ac3832a2137ce224e8ea75",
@@ -17057,8 +17050,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 84.2,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 91.1,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -17066,12 +17059,11 @@
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near Crotona Avenue & East Fordham Road). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Crotona Avenue & East 187th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 84.2,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 91.1,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "8025e1adf16ca2a0d3195a255f5f4a22",
@@ -18133,20 +18125,19 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 92.1,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 93.6,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
        "Street crossings take the crashes recorded at the intersection they cross.",
        "Some route sections have absent/unknown road types or ambiguous footway tags (including sidewalks/crossings). Their crash coverage is unverified; they are not treated as zero-crash streets.",
        "The route passes a cluster of injury crashes (Near Crotona Avenue & East Fordham Road). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 92.1,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 93.6,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "3827b1a236ac3832a2137ce224e8ea75",
@@ -18829,7 +18820,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:08+00:00",
+    "generated_at": "2026-11-28T01:00:30+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -20883,8 +20874,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 66.3,
-      "percentile_bin": "0.5-3 km",
+      "percentile": 70.3,
+      "percentile_bin": "1.5-3 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Sidewalk sections take the crashes recorded on the street beside them (both sides of the street).",
@@ -20895,12 +20886,11 @@
        "The route passes a cluster of injury crashes (Near Flatbush Avenue & Flatbush Avenue Extension & Fulton Mall). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 7th Avenue & Flatbush Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Too few crashes to rank the worst hours of the day.",
-       "The percentile is provisional: it compares this route with 99 reference walk routes of 0.5-3 km, and more reference routes are being added."
+       "Too few crashes to rank the worst hours of the day."
       ],
-      "percentile_injury_fatal": 66.3,
-      "percentile_reference_n": 99,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 70.3,
+      "percentile_reference_n": 64,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "57b3086689a5b6609db30ac3547354a2",
@@ -23497,7 +23487,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:09+00:00",
+    "generated_at": "2026-11-28T01:00:31+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -24952,8 +24942,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 91.1,
-      "percentile_bin": "4-20 km",
+      "percentile": 95.0,
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Bike lanes beside a street take the cyclist crashes recorded on that street, including at crossings.",
@@ -24965,12 +24955,11 @@
        "The route passes a cluster of injury crashes (Near Avenue A & East Houston Street & Essex Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Avenue A & East 9th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs."
       ],
-      "percentile_injury_fatal": 91.1,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 95.0,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "b03cd3caf530aaca5a2c56a9781c2b76",
@@ -26776,7 +26765,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:10+00:00",
+    "generated_at": "2026-11-28T01:00:32+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -28380,7 +28369,7 @@
       "low_data": false,
       "low_data_reasons": [],
       "percentile": 97.0,
-      "percentile_bin": "4-20 km",
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Bike lanes beside a street take the cyclist crashes recorded on that street, including at crossings.",
@@ -28395,12 +28384,11 @@
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
        "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "About 0.5 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "About 0.5 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
       "percentile_injury_fatal": 97.0,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "3f25e888e1e2aee73e0d0a14a503229e",
@@ -31047,7 +31035,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:10+00:00",
+    "generated_at": "2026-11-28T01:00:32+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -32578,8 +32566,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 86.1,
-      "percentile_bin": "4-20 km",
+      "percentile": 90.1,
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Bike lanes beside a street take the cyclist crashes recorded on that street, including at crossings.",
@@ -32589,12 +32577,11 @@
        "The route passes a cluster of injury crashes (Near Atlantic Avenue & Hoyt Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The Near Chambers Street & Church Street cluster is spread out (parts are more than 1 km apart).",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs."
       ],
-      "percentile_injury_fatal": 86.1,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 90.1,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "00147e309c6c917a47ba028847f2106e",
@@ -34654,7 +34641,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:10+00:00",
+    "generated_at": "2026-11-28T01:00:32+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -39271,8 +39258,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 83.2,
-      "percentile_bin": "4-20 km",
+      "percentile": 89.1,
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Independent paths, tracks, cycleways, steps, ferries or construction sections are outside this road-based crash layer; nearby road counts are not assigned to them.",
@@ -39284,12 +39271,11 @@
        "The route passes a cluster of injury crashes (Near Frederick Douglass Boulevard & West 116th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Amsterdam Avenue & West 105th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs."
       ],
-      "percentile_injury_fatal": 83.2,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 89.1,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "96a9fbf9f81010b066f0548b5526d13c",
@@ -42436,8 +42422,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 91.1,
-      "percentile_bin": "4-20 km",
+      "percentile": 96.0,
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Independent paths, tracks, cycleways, steps, ferries or construction sections are outside this road-based crash layer; nearby road counts are not assigned to them.",
@@ -42448,12 +42434,11 @@
        "The route passes a cluster of injury crashes (Near Manhattan Avenue & West 110th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Frederick Douglass Boulevard & West 116th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs."
       ],
-      "percentile_injury_fatal": 91.1,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 96.0,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "c9bee10cd1c1ec373df4171f13e89059",
@@ -46837,8 +46822,8 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 91.1,
-      "percentile_bin": "4-20 km",
+      "percentile": 95.0,
+      "percentile_bin": "4-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
        "Independent paths, tracks, cycleways, steps, ferries or construction sections are outside this road-based crash layer; nearby road counts are not assigned to them.",
@@ -46848,12 +46833,11 @@
        "The route passes a cluster of injury crashes (Near Adam Clayton Powell Jr. Boulevard & Central Park North & West 110th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Manhattan Avenue & West 110th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs.",
-       "The percentile is provisional: it compares this route with 97 reference bike routes of 4-20 km, and more reference routes are being added."
+       "Bike counts include crashes involving cyclists, e-bikes, e-scooters and pedicabs."
       ],
-      "percentile_injury_fatal": 91.1,
-      "percentile_reference_n": 97,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 95.0,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "c9bee10cd1c1ec373df4171f13e89059",
@@ -49734,7 +49718,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:13+00:00",
+    "generated_at": "2026-11-28T01:00:36+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -55197,7 +55181,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 38.6,
+      "percentile": 32.7,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -55214,12 +55198,11 @@
        "The route passes a cluster of injury crashes (Near Richmond Terrace & Wall Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 2648.8 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 2648.8 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 21.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 17.8,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "d829f5635bea54a902a9b38285b366af",
@@ -68093,7 +68076,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 36.6,
+      "percentile": 30.7,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -68108,12 +68091,11 @@
        "The route passes a cluster of injury crashes (Near Richmond Terrace & Wall Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 2893.6 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 2893.6 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 20.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 17.8,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "2497df94dfd71c8b430c5a2e2cf02632",
@@ -82084,7 +82066,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 25.7,
+      "percentile": 20.8,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -82102,12 +82084,11 @@
        "The route passes a cluster of injury crashes (Near Broadway & Castleton Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 3374.1 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 3374.1 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 15.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 13.9,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "57383766c6e410e17f65a996c758e7a5",
@@ -97329,7 +97310,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:15+00:00",
+    "generated_at": "2026-11-28T01:00:38+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -101655,7 +101636,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 28.7,
+      "percentile": 24.8,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -101664,12 +101645,11 @@
        "The route passes a cluster of injury crashes (Near 36th Avenue & Northern Boulevard & Prince Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 2226.4 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 2226.4 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 37.6,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 33.7,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "1a82b38d5e1a55b8163c848b96fa92bc",
@@ -107564,7 +107544,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 10.9,
+      "percentile": 9.9,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -107574,12 +107554,11 @@
        "The route passes a cluster of injury crashes (Near College Point Boulevard & Roosevelt Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 1544.1 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 1544.1 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 15.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 13.9,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "8cbc1e5ed612ee86c130f11ef899036c",
@@ -115451,7 +115430,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 12.9,
+      "percentile": 11.9,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -115461,12 +115440,11 @@
        "The route passes a cluster of injury crashes (Near College Point Boulevard & Roosevelt Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 1453.6 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 1453.6 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 15.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 13.9,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "01152f7318b32486950e19cbfd910945",
@@ -122798,7 +122776,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:15+00:00",
+    "generated_at": "2026-11-28T01:00:39+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -127983,12 +127961,11 @@
        "The route passes a cluster of injury crashes (Near Amsterdam Avenue & West 72nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 1570.3 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 1570.3 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
       "percentile_injury_fatal": 2.0,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "17dea53aab9067ee738cd9bf73aa41d9",
@@ -135200,7 +135177,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 27.7,
+      "percentile": 23.8,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -135209,12 +135186,11 @@
        "The route passes a cluster of injury crashes (Near Amsterdam Avenue & West 72nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 2311.0 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 2311.0 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 23.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 19.8,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "f77de0ccfcd0b86251b361c72c20db61",
@@ -145843,7 +145819,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 27.7,
+      "percentile": 23.8,
       "percentile_bin": "15-40 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -145853,12 +145829,11 @@
        "The route passes a cluster of injury crashes (Near Amsterdam Avenue & West 72nd Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 2255.2 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 50 reference drive routes of 15-40 km, and more reference routes are being added."
+       "About 2255.2 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 24.8,
-      "percentile_reference_n": 50,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 19.8,
+      "percentile_reference_n": 65,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "f77de0ccfcd0b86251b361c72c20db61",
@@ -154924,7 +154899,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:16+00:00",
+    "generated_at": "2026-11-28T01:00:40+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",
@@ -157267,7 +157242,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 53.5,
+      "percentile": 52.5,
       "percentile_bin": "2-8 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -157276,12 +157251,11 @@
        "The route passes a cluster of injury crashes (Near 5th Avenue & 86th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 14th Avenue & 86th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Bay 46th Street & Stillwell Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 52 reference drive routes of 2-8 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
-      "percentile_injury_fatal": 55.4,
-      "percentile_reference_n": 52,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 54.5,
+      "percentile_reference_n": 67,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "11cb1f32930a30c8a24552068b5bc0a6",
@@ -173035,7 +173009,7 @@
       },
       "low_data": false,
       "low_data_reasons": [],
-      "percentile": 54.5,
+      "percentile": 52.5,
       "percentile_bin": "8-15 km",
       "data_notes": [
        "Counts are crashes recorded by NYPD in 2021-2025. They describe how common recorded crashes were along this route, not your personal risk.",
@@ -173047,12 +173021,11 @@
        "The route passes a cluster of injury crashes (Near Bay 50th Street & Cropsey Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
        "The hour-of-day profile covers city streets only, not highways or bridges.",
-       "About 887.3 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing.",
-       "The percentile is provisional: it compares this route with 51 reference drive routes of 8-15 km, and more reference routes are being added."
+       "About 887.3 estimated crashes on highways and bridges are counted but not shown as points: their exact locations are often missing."
       ],
-      "percentile_injury_fatal": 48.5,
-      "percentile_reference_n": 51,
-      "percentile_provisional": true,
+      "percentile_injury_fatal": 46.5,
+      "percentile_reference_n": 66,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "d2f5517ad4a71ffee9fe452ba244fa0a",
@@ -182341,12 +182314,11 @@
        "The route passes a cluster of injury crashes (Near 14th Avenue & Cropsey Avenue & Poly Place). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near 14th Avenue & 86th Street). Its shape changes with clustering settings, so treat its boundary as approximate.",
        "The route passes a cluster of injury crashes (Near Bay 46th Street & Stillwell Avenue). Its shape changes with clustering settings, so treat its boundary as approximate.",
-       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown.",
-       "The percentile is provisional: it compares this route with 52 reference drive routes of 2-8 km, and more reference routes are being added."
+       "The hour-of-day profile leaves out crashes recorded at exactly midnight, which often means the time was unknown."
       ],
       "percentile_injury_fatal": 32.7,
-      "percentile_reference_n": 52,
-      "percentile_provisional": true,
+      "percentile_reference_n": 67,
+      "percentile_provisional": false,
       "crash_points": [
        {
         "collision_id": "11cb1f32930a30c8a24552068b5bc0a6",
@@ -193505,7 +193477,7 @@
       ]
      }
     ],
-    "generated_at": "2026-11-21T06:05:17+00:00",
+    "generated_at": "2026-11-28T01:00:41+00:00",
     "data_version": {
      "crash_years": "2021-2025",
      "scoring_policy": "waytype-parent-links-v4",

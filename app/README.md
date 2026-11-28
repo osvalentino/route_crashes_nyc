@@ -47,7 +47,7 @@ git LFS).
    ```
 
    ```bash
-   git clone https://huggingface.co/spaces/YOUR-HF-USERNAME/how-crash-prone-is-my-commute hf-space
+   git clone https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute hf-space
    ```
 
    ```bash
@@ -59,9 +59,7 @@ git LFS).
    ```
 
 4. The Space builds the image (≈3 minutes) and starts `panel serve` on port 7860. Open
-   `https://huggingface.co/spaces/YOUR-HF-USERNAME/how-crash-prone-is-my-commute` and check a preset and
-   one live query. Then replace `YOUR-HF-USERNAME` in `README.md`, `site/commute.qmd` and
-   `src/crashcommute/app_logic.py` (`SPACE_URL`) with your username.
+   https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute and check a preset and one live query.
 
 To redeploy after changes, run steps 3's last two commands again.
 

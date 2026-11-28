@@ -1,6 +1,6 @@
 # Phase 4: current reference routes and comparison rules
 
-Editorial review: November 24, 2026. Published route/preset snapshot: November 21, 2026. Current policy: **`waytype-parent-links-v4`**. This report replaces the earlier v2/150-route status. No route scores or analytical files were changed for this editorial update.
+Editorial review: November 24, 2026. Published route/preset snapshot: November 28, 2026. Current policy: **`waytype-parent-links-v4`**. This report replaces the earlier v2/150-route status. No route scores or analytical files were changed for this editorial update.
 
 ## Current cohort
 
@@ -8,11 +8,11 @@ The sampler draws primary ORS routes between network intersections in mode-speci
 
 | Mode | Sampled | Complete type intervals | Eligible for reference distribution |
 |---|---:|---:|---:|
-| walk | 154 | 154 | 149 |
-| bike | 153 | 152 | 148 |
-| drive | 154 | 154 | 153 |
+| walk | 200 | 200 | 191 |
+| bike | 200 | 199 | 193 |
+| drive | 200 | 200 | 198 |
 
-Total: 461 reference routes. Target: 200 sampled routes per mode (600 total), leaving 139 to sample. All current distributions remain provisional. One bicycle response has incomplete type intervals and is retained but excluded.
+Total: 600 reference routes. Target: 200 sampled routes per mode (600 total), now met. One bicycle response has incomplete type intervals and is retained but excluded.
 
 ## Eligibility: reference routes and displayed user percentiles differ
 
@@ -25,13 +25,15 @@ Total: 461 reference routes. Target: 200 sampled routes per mode (600 total), le
 
 | Mode | Length group | Eligible references | Comparison available | Provisional |
 |---|---|---:|---|---|
-| walk | 0.5-3 km | 99 | True | True |
-| walk | 3-5 km | 50 | True | True |
-| bike | 1-4 km | 51 | True | True |
-| bike | 4-20 km | 97 | True | True |
-| drive | 2-8 km | 52 | True | True |
-| drive | 8-15 km | 51 | True | True |
-| drive | 15-40 km | 50 | True | True |
+| walk | 0.5-1.5 km | 64 | True | False |
+| walk | 1.5-3 km | 64 | True | False |
+| walk | 3-5 km | 63 | True | False |
+| bike | 1-4 km | 66 | True | False |
+| bike | 4-8 km | 65 | True | False |
+| bike | 8-20 km | 62 | True | False |
+| drive | 2-8 km | 67 | True | False |
+| drive | 8-15 km | 66 | True | False |
+| drive | 15-40 km | 65 | True | False |
 
 Primary densities count walking injury/fatal pedestrian crashes, cycling/micromobility-involved crashes, or all crashes for driving, per **covered route km** over 2021–2025. The injury/fatal metric has separate table rows. Do not compare raw densities or percentile values across mode definitions as personal risk.
 

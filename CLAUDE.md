@@ -111,12 +111,12 @@ flowchart LR
 - **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
 - **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Nov 21: 461 routes (walk 154 / bike 153 / drive 154) scored with policy v4; eligible 149/148/153. Merged bins: walk 0.5–3 km, bike 4–20 km; walk 3–5, bike 1–4 and all three drive bins stand alone. Provisional; ~1 more day of top-ups to 200/mode.*
+- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Done Nov 28: 600 routes (200 per mode, target met) scored with policy v4; eligible walk/bike/drive 191/193/198; all nine length bins stand alone (62–67 eligible each) and no longer provisional.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
-- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer, tested locally and in its Docker image; Space packaging ready (`app/build_space.sh`). Waiting for the Space to be created and the `ORS_API_KEY` secret set.*
+- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer and packaged (`app/build_space.sh`). Space URL recorded Nov 28: https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute (Osvaldo to verify). ORS now at `api.heigit.org`.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Nov 21: five-page site now includes 12 real preset commutes with 29 route choices, coverage maps, counts, hourly charts and provisional percentiles. Pages deployment workflow prepared; first activation requires repository-admin access. Full citywide mode/year explorer remains pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
-- **9 · Website content** — Both; completed by Youni under flexible ownership — *Nov 24: current-snapshot narrative complete across six pages, including findings/next steps, full methods, mode definitions, reference/user eligibility distinctions and limitations. README/published-data/current-reference report aligned to v4 and 461 references; historical reports/notebooks labelled. Hosting activation and Phase 10 remain separate.*
+- **9 · Website content** — Both; completed by Youni under flexible ownership — *Nov 24: narrative complete across six pages (Youni). Nov 28: numbers refreshed to the 600-route final snapshot, provisional wording removed where no longer true, app link added (Osvaldo).*
 - **10 · Cross-QA (each tests the other's work from a fresh clone), decide committed datasets, README final, Canvas submission** — Both — *Dec 1–3.*
 
 ### 6. If we fall behind: scope cuts (in order)
@@ -654,3 +654,24 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Replaced the stale current-reference report with the actual 461-route/7-primary-bin v4 snapshot. Aligned README and the 15-file published-data guide; removed the unverified Space placeholder link. Marked Nov 18 reports and notebooks 07–09 as historical without changing analytical code or executed outputs. Strict Phase 3 reproduction still needs original hash-matching inputs; reconstructed aggregate-equivalent points are not a byte-identical substitute.
 - Phase 9 content completion is separate from Pages owner activation, Hugging Face hosting, reference top-ups, the future year/mode explorer and Phase 10 cross-QA. Numbers remain provisional ahead of the agreed Nov 30 freeze.
 - Validation: all six Quarto pages rendered; Chrome checked six pages at 1440/1000/800/390 px, 19 local page/fragment targets, mobile navigation and hotspot/corridor controls with no overflow or browser errors. Existing full suite: 379 passed; published-data/site-asset fingerprints remain valid.
+
+
+### Final reference top-up, numbers refresh and app link — 2026-11-28 — Osvaldo
+- Fast-forwarded `valentino` to main (Youni's PRs #15–16). The first top-up attempt got **HTTP 410 from
+  `api.openrouteservice.org`**: HeiGIT retired that host on 2026-11-24 in favour of `api.heigit.org`. Saved the ORS key
+  as a network secret for `api.heigit.org` (secure form) and changed `routing.BASE_URL` to
+  `https://api.heigit.org/openrouteservice/v2/directions` (same key, body and cache keys). The new host reports a
+  **2,000 requests/day** limit. The failed attempt's republished files (unchanged cohort) were reverted.
+- `python -m crashcommute.reference topup --max-requests 175`: target reached after 148 live requests (139 routes);
+  1,854 ORS requests left. Cohort 600 (200 per mode); eligible walk/bike/drive 191/193/198. All nine bins stand alone:
+  walk 64/64/63, bike 66/65/62, drive 67/66/65 eligible. `provisional` is now false in the table and every preset
+  route (existing rule `routes < 200 or eligible < 50`; no code fix needed). Presets re-scored offline: crash counts
+  unchanged; percentiles moved with the unmerged bins (e.g. Penn → Grand Central 97.0 → 100.0, Harlem → Columbus Circle
+  83.2 → 89.1, St. George → Borough Hall 38.6 → 32.7).
+- Site: `site_commutes.py` and `site.js` now say "provisional" only when a route's `percentile_provisional` is true;
+  assets rebuilt with `python -m crashcommute.site_assets` and `site_verify.py` passes. Updated numbers/dates/provisional
+  wording on index, findings, methods and commute pages, README, `data/published/README.md`, `site/README.md` and the
+  current reference report. App link (https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute) in
+  `app_logic.SPACE_URL`, `app/README.md`, README and the commute page; not verified from here.
+- Checks: 379 tests passed; all 15 published files match the manifest; static check of 41 local site links found none
+  broken. Quarto render not run locally (running a downloaded binary was not permitted); the PR's CI renders the site.

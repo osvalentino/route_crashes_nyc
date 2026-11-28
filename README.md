@@ -13,10 +13,11 @@ Data: NYC Open Data, [Motor Vehicle Collisions – Crashes](https://data.cityofn
 
 ## Website
 
-[Commute NYC — recorded crashes in context](https://osvalentino.github.io/route_crashes_nyc/)
+[Commute NYC — recorded crashes in context](https://osvalentino.github.io/route_crashes_nyc/) ·
+route app: [How crash-prone is my commute?](https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute)
 
 The Quarto site includes 12 actual preset commutes with route alternatives,
-coverage, recorded crashes/corridor estimates and provisional percentiles.
+coverage, recorded crashes/corridor estimates and percentiles.
 The static examples need no API key or live Panel app. The Pages URL is the
 configured deployment target; first activation requires the repository owner to
 select **Settings → Pages → Source: GitHub Actions**. The build/deploy workflow
@@ -178,8 +179,8 @@ validation: [notebook 05](notebooks/05_score_route.ipynb). Counts are recorded c
 
 ### Phase 4: reference routes and percentiles
 
-Daily top-up toward 200 reference routes per mode (the ORS key allows 200 requests/day; 25 are always
-kept in reserve):
+Daily top-up toward 200 reference routes per mode (reached on November 28; ORS requests go to
+`api.heigit.org`, whose key reported 2,000 requests/day; 25 are always kept in reserve):
 
 ```bash
 python -m crashcommute.reference topup --max-requests 150
@@ -225,8 +226,8 @@ exactly, and publishes `data/published/crashes_snapped.parquet`, which fills eac
 
 ### Current interpretation and historical matching work
 
-The November 21 snapshot uses **v4**: 461 references (walk 154, bike 153,
-drive 154), with 149/148/153 eligible. All modes have provisional comparisons.
+The November 28 snapshot uses **v4**: 600 references (walk 200, bike 200,
+drive 200), with 191/193/198 eligible. All modes have comparisons in all nine length bins.
 Reference eligibility uses coverage, metadata and length, without a crash-count
 minimum. Showing a user-route percentile additionally requires at least five
 primary-mode crashes. See the [current reference report](data/reports/reference_routes_report.md).
@@ -257,8 +258,8 @@ citywide year/mode explorer and optional DOT counts remain future work.
 
 ### Phase 6: the route app (Panel, Hugging Face Spaces)
 
-**App hosting:** pending. The real Panel app and Docker package are implemented;
-no verified public Space URL is recorded yet. Set the real URL after deployment.
+**App:** https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute (Hugging Face Space, Docker). Redeploy with `app/build_space.sh` as described in
+[app/README.md](app/README.md).
 
 ```bash
 panel serve app/app.py --show
