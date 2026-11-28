@@ -62,8 +62,8 @@ CI reports the missing configuration and retains the downloadable
 `commute-nyc-site` build artifact; a successful build alone does not mean the site
 has deployed.
 
-The live Panel app is separate and remains awaiting Hugging Face deployment.
-The website offers the real presets instead of a broken placeholder app link.
+The live Panel app is separate: https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute
+(linked from the commute page). The website's real presets work without it.
 
 ## Phase 9 narrative
 
@@ -71,6 +71,6 @@ The website offers the real presets instead of a broken placeholder app link.
 `methods.qmd` distinguishes reference eligibility from user-route low-data checks,
 explains v4 street-context assumptions and documents original-input/tie uncertainty.
 The hotspot, corridor and commute pages retain their controls and add interpretation.
-All current figures use the November 21 v4 snapshot; November 18 matching reports
+All current figures use the November 28 v4 snapshot; November 18 matching reports
 and saved notebooks are explicitly historical. Proposed city actions are interpretation,
 not estimated treatment effects. No new analytical run is required for these pages.

@@ -195,7 +195,7 @@ async function initCommutes() {
     put('preset-density',fmt(r.metrics.crashes_per_km)); put('preset-coverage',`${fmt(r.coverage.coverage_share*100,0)}%`);
     put('preset-percentile',r.percentile === null ? 'Unavailable' : fmt(r.percentile));
     put('preset-trip',`${fmt(r.distance_km,2)} km · ${fmt(r.duration_min,0)} min · ${fmt(r.coverage.covered_km,2)} km covered`);
-    put('preset-comparison',r.percentile === null ? 'No valid reference comparison is available for this route. Unavailable is not a zero percentile.' : `Provisional percentile against ${r.percentile_reference_n} eligible ${r.percentile_bin} ${labels[selected.mode].toLowerCase()} routes. Higher means more recorded crashes per covered km, not higher personal risk.`);
+    put('preset-comparison',r.percentile === null ? 'No valid reference comparison is available for this route. Unavailable is not a zero percentile.' : `${r.percentile_provisional ? 'Provisional percentile' : 'Percentile'} against ${r.percentile_reference_n} eligible ${r.percentile_bin} ${labels[selected.mode].toLowerCase()} routes. Higher means more recorded crashes per covered km, not higher personal risk.`);
     const warning=document.querySelector('#preset-warning'); warning.hidden=!r.low_data; warning.textContent=r.low_data_reasons.join(' ');
     const hours=document.querySelector('#preset-hours'); hours.replaceChildren();
     const max=Math.max(1,...r.hourly.counts);

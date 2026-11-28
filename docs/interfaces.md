@@ -348,7 +348,8 @@ One function scores every route (user routes now, Phase 4 reference routes later
 - **Outside NYC:** the coarse NYC bounding box first, then the point must lie within
   **500 m** of the published street network (rejects Hoboken/Jersey City across the Hudson).
   Consequence: a route whose destination is in NJ (e.g. through the Lincoln Tunnel) is rejected.
-- **ORS directions:** `POST https://api.openrouteservice.org/v2/directions/{profile}/geojson`,
+- **ORS directions:** `POST https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson`
+  (was `api.openrouteservice.org`, retired by HeiGIT on 2026-11-24 with HTTP 410; same key, same body),
   profiles `foot-walking`, `cycling-regular`, `driving-car`; key `ORS_API_KEY` sent only in the
   `Authorization` header (never in a URL, log or error). Alternatives are requested for every
   profile with `alternative_routes = {target_count: 3, share_factor: 0.6, weight_factor: 1.4}`

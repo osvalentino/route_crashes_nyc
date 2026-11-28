@@ -1,8 +1,8 @@
 # Published analytical data
 
-Current snapshot: November 21, 2026; interpretation reviewed November 24.
+Current snapshot: November 28, 2026; interpretation reviewed November 24.
 The manifest lists **15 files: 14 Parquets and one preset JSON**, approximately
-51.6 MB in total. They support consuming results and rendering the website after
+52.0 MB in total. They support consuming results and rendering the website after
 cloning; working outputs in `data/processed/` and raw caches remain ignored.
 
 | File | Use |
@@ -16,7 +16,7 @@ cloning; working outputs in `data/processed/` and raw caches remain ignored.
 | `limited_access_yearly.parquet` | Corridor/year/mode counts and densities |
 | `limited_access_corridors.parquet` | Named-corridor geometry and length diagnostics |
 | `hotspots.parquet` | Injury-location cluster footprints, names and sensitivity flags |
-| `reference_routes.parquet` | 461 routes and scores with mode, coverage, eligibility and waytypes |
+| `reference_routes.parquet` | 600 routes and scores with mode, coverage, eligibility and waytypes |
 | `reference_percentiles.parquet` | Current mode/length comparison groups and quantiles |
 | `footway_links.parquet` | Explicit OSM source guards, sidewalk→segment and crossing→node links |
 | `hotspot_elements.parquet` | Distinct hotspot/element membership; no incident IDs |
@@ -32,9 +32,9 @@ crash-point source.
 ## Current scoring and comparisons
 
 Policy: **`waytype-parent-links-v4`**. Walk/bike/drive reference counts are
-154/153/154, with 149/148/153 eligible. All modes now have comparison groups,
-with at least 50 eligible references per final merged bin; all are provisional
-against the target of 200 sampled routes per mode. A reference needs ≥50%
+200/200/200, with 191/193/198 eligible. All modes now have comparison groups,
+with at least 50 eligible references per final bin (no bins need merging); the
+target of 200 sampled routes per mode is met. A reference needs ≥50%
 coverage, complete type intervals and an in-range length. Crash count does not
 filter the reference distribution. A displayed user-route percentile additionally
 needs at least five primary-mode crashes under the current low-data rule.
