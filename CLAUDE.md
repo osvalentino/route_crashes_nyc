@@ -7,8 +7,8 @@ MUSA 5500 (Penn) final project, by Osvaldo Aceves and Youni Chen.
 A public tool for NYC. A user enters an origin and a destination, picks walking,
 cycling, or driving, and sees how many reported crashes happened along that route:
 crashes per km for that mode, injuries and deaths, and the worst hours. The tool
-also shows the route's percentile against ~1,000 reference routes of similar
-length. It reports how common recorded crashes are on a route. **It never
+also shows the route's percentile against 600 reference routes (200 per mode) of
+similar length. It reports how common recorded crashes are on a route. **It never
 claims to measure personal risk.** Keep this framing in all copy, labels, and the
 website.
 
@@ -113,11 +113,11 @@ flowchart LR
 - **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
 - **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Done Nov 28: 600 routes (200 per mode, target met) scored with policy v4; eligible walk/bike/drive 191/193/198; all nine length bins stand alone (62–67 eligible each) and no longer provisional.*
 - **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
-- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer and packaged (`app/build_space.sh`). Space URL recorded Nov 28: https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute (Osvaldo to verify). ORS now at `api.heigit.org`.*
+- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer and packaged (`app/build_space.sh`). Space: https://huggingface.co/spaces/ovaceves/nyc_crashes (Docker, CPU basic; renamed Nov 28). ORS now at `api.heigit.org`.*
 - **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Nov 21: five-page site now includes 12 real preset commutes with 29 route choices, coverage maps, counts, hourly charts and provisional percentiles. Pages deployment workflow prepared; first activation requires repository-admin access. Full citywide mode/year explorer remains pending.*
 - **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
 - **9 · Website content** — Both; completed by Youni under flexible ownership — *Nov 24: narrative complete across six pages (Youni). Nov 28: numbers refreshed to the 600-route final snapshot, provisional wording removed where no longer true, app link added (Osvaldo).*
-- **10 · Cross-QA (each tests the other's work from a fresh clone), decide committed datasets, README final, Canvas submission** — Both — *Dec 1–3.*
+- **10 · Cross-QA (each tests the other's work from a fresh clone), decide committed datasets, README final, Canvas submission** — Both — *Dec 1–3. Osvaldo's side done Nov 28 (fresh clone reproduces tests, site assets and the reference rebuild; review of 2b/3/7/9 filed; LICENSE, README top, sources/licences, `docs/submission.md`). Pending: Youni's cross-QA of Osvaldo's phases, Pages activation (admin), Space check/redeploy.*
 
 ### 6. If we fall behind: scope cuts (in order)
 
@@ -157,6 +157,7 @@ src/crashcommute/   importable package; all reusable logic lives here
   viz.py            shared plot styling
 docs/
   interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
+  submission.md     Canvas submission text (URLs, team, description)
 notebooks/          thin notebooks that call src functions and show results
 data/raw/           API page cache, OSM graph, ors_cache/, geosearch cache (gitignored)
 data/processed/     pipeline outputs (gitignored)
@@ -675,3 +676,33 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   `app_logic.SPACE_URL`, `app/README.md`, README and the commute page; not verified from here.
 - Checks: 379 tests passed; all 15 published files match the manifest; static check of 41 local site links found none
   broken. Quarto render not run locally (running a downloaded binary was not permitted); the PR's CI renders the site.
+
+
+### Phase 10 cross-QA (Osvaldo's side) — 2026-11-28 — Osvaldo
+- Pulled main into `valentino`. Numbers frozen at the Nov 28 snapshot: no analytical code, published file or figure
+  changed. All 15 published files match `manifest.json`; 379 tests passed; `site_verify.py` passes.
+- Space renamed: every link now points to https://huggingface.co/spaces/ovaceves/nyc_crashes (`app_logic.SPACE_URL`,
+  README, `app/README.md` incl. the `git clone` deploy path, `site/commute.qmd`, `site/README.md`, the Phase 6 line here;
+  the Nov 28 log entry above keeps the old name as history).
+- Fresh clone (temp dir, venv with pip, no conda/caches/keys): 379 tests passed; `site_assets` regenerated byte-identical
+  assets and `site_verify` passed; the app served presets only with no key (12 presets, Score disabled, no console errors);
+  `reference rebuild --no-publish` re-scored all 600 references with 0 differences in coverage, crashes, crashes/km or
+  eligibility and identical percentile tables. Phase 1–3, crash points and footway links need `data/raw`/`data/processed`
+  inputs not in git (documented in the new README "Reproduce" table).
+- Review of Youni's phases (findings only, for Youni): 2b and 3 logic matches the reports; untested paths are
+  `phase2b.load_osm_snapshot`/missing-node error, `phase3.sensitivity`/`plot_results`/`run` manifest check.
+  `site_commutes.py` has latent template bugs (first-route sentence hard-codes "walking" and a non-null percentile;
+  `duration_min` None would raise) and no unit tests; `site_verify.py` uses `assert` and does not check hand-written
+  page numbers. All site numbers checked against their sources: no mismatches. Framing sweep: no risk/safe/dangerous
+  claims about routes; uncovered sections never described as zero or safe.
+- Fixes (wording/links/docs/hygiene only): MIT `LICENSE`; README top (URLs, summary with the frozen numbers,
+  Reproduce table with key/cache needs, repo map, Data sources and licences); stale README lines (Pages "not yet
+  deployed", "nine Parquets / 33.6 MB", "App deployment remains"); project context "~1,000" → 600 references;
+  app "How to read this" dropped "provisional while more reference routes are added"; `app/README.md` ORS limit
+  200 → 2,000/day on api.heigit.org; `docs/interfaces.md` v2/v3 headings marked superseded by v4; `.gitignore` adds
+  `.env.*` (keeps `.env.example`) and `hf-space/`; `docs/submission.md` (Canvas text).
+- Hygiene: largest tracked file 10.6 MB (no blob over 50 MB in history); history scan of all 46 commits for ORS, HF,
+  GitHub, AWS and generic key patterns found nothing; remote branches are only main/valentino/youni (none stale);
+  no leftover placeholders or TODOs; no notebook has saved error outputs (05–09 labelled historical).
+- Live checks not possible from this sandbox (the proxy blocks github.io and huggingface.co). The latest main
+  workflow built the site but skipped deploy because GitHub Pages is not enabled.

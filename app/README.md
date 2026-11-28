@@ -34,7 +34,7 @@ The Space repository is assembled from this project by `app/build_space.sh` (Doc
 Space README card, `app/`, `src/crashcommute/`, all of `data/published/` ≈ 50 MB with Parquet files in
 git LFS).
 
-1. **Create the Space.** On huggingface.co: *New Space* → name `how-crash-prone-is-my-commute` → License
+1. **Create the Space.** On huggingface.co: *New Space* → name `nyc_crashes` → License
    MIT (or your choice) → SDK **Docker** → template **Blank** → hardware **CPU basic (free)** →
    visibility Public → *Create Space*.
 2. **Add the ORS key as a secret.** Space → *Settings* → *Variables and secrets* → *New secret* →
@@ -47,7 +47,7 @@ git LFS).
    ```
 
    ```bash
-   git clone https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute hf-space
+   git clone https://huggingface.co/spaces/ovaceves/nyc_crashes hf-space
    ```
 
    ```bash
@@ -59,10 +59,10 @@ git LFS).
    ```
 
 4. The Space builds the image (≈3 minutes) and starts `panel serve` on port 7860. Open
-   https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute and check a preset and one live query.
+   https://huggingface.co/spaces/ovaceves/nyc_crashes and check a preset and one live query.
 
 To redeploy after changes, run steps 3's last two commands again.
 
 Notes: the free CPU Space sleeps after inactivity (first load then takes ~30–60 s). Its disk is
-ephemeral, so caches start empty after each restart. The ORS key's limit is 200 requests a day,
-shared with the reference top-ups; the app stops live routing below 20 left.
+ephemeral, so caches start empty after each restart. The ORS key's limit is 2,000 requests a day
+on `api.heigit.org` (since Nov 28), shared with the reference top-ups; the app stops live routing below 20 left.

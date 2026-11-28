@@ -20,7 +20,7 @@ from . import config, route_types
 PRESET_RESERVE = 20                      # below this many ORS requests left today -> presets only
 SITE_URL = "https://osvalentino.github.io/route_crashes_nyc/"
 METHODS_URL = SITE_URL + "methods.html"
-SPACE_URL = "https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute"
+SPACE_URL = "https://huggingface.co/spaces/ovaceves/nyc_crashes"
 
 MODE_LABEL = {"walk": "Walk", "bike": "Bike", "drive": "Drive"}
 MODE_NOUN = {"walk": "walking", "bike": "cycling", "drive": "driving"}
