@@ -69,8 +69,8 @@ HOW_TO_READ = f"""
   same as zero crashes.
 * Highways and bridges use each road's average recorded crash rate in both directions, so those counts
   can be fractional and are not drawn as points.
-* The **percentile** compares the route with reference routes of similar length across all of NYC. It is
-  provisional while more reference routes are added.
+* The **percentile** compares the route with reference routes of similar length across all of NYC
+  (200 per mode).
 * Dots are individual crashes (darker and larger = more severe); diamonds mark the centre of an
   injury-crash cluster (hotspot).
 

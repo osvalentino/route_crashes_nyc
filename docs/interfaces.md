@@ -517,7 +517,7 @@ and `original_cache_key`. Published manifest entries record scoring policy and
 hashes of the generating source. Full raw responses remain ignored.
 
 
-### Explicit footway links — current policy `waytype-parent-links-v2`
+### Explicit footway links — policy `waytype-parent-links-v2` (superseded by v3 and v4 below)
 
 This supersedes `waytype-gated-v1`. Only walking ORS type 7 can use the new
 lookups; types 0/missing and known independent-path types cannot. No type is
@@ -569,7 +569,8 @@ unsupported structures. No NYC-wide sidewalk completeness is claimed.
 
 ## Phase 5 part 2 — Nov 20 (Osvaldo): top-ups, walking sidewalk fallback, crash points, presets
 
-Current scoring policy: **`waytype-parent-links-v3`** (`route_types.POLICY_VERSION`). Tables built with
+Scoring policy introduced here: **`waytype-parent-links-v3`**, superseded by **`waytype-parent-links-v4`** in part 3
+(the current `route_types.POLICY_VERSION`). Tables built with
 v2 or older are refused by `percentile_row`.
 
 ### Reference bins, eligibility and the top-up CLI

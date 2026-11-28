@@ -62,7 +62,7 @@ CI reports the missing configuration and retains the downloadable
 `commute-nyc-site` build artifact; a successful build alone does not mean the site
 has deployed.
 
-The live Panel app is separate: https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute
+The live Panel app is separate: https://huggingface.co/spaces/ovaceves/nyc_crashes
 (linked from the commute page). The website's real presets work without it.
 
 ## Phase 9 narrative

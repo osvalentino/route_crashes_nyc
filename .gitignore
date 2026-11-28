@@ -1,5 +1,7 @@
 # Secrets
 .env
+.env.*
+!.env.example
 
 # Data (large / regenerable). Reports are committed.
 data/raw/*
@@ -24,3 +26,6 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Hugging Face Space clone made by app/build_space.sh deploy steps
+hf-space/
