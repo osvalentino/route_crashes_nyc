@@ -706,3 +706,12 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   no leftover placeholders or TODOs; no notebook has saved error outputs (05–09 labelled historical).
 - Live checks not possible from this sandbox (the proxy blocks github.io and huggingface.co). The latest main
   workflow built the site but skipped deploy because GitHub Pages is not enabled.
+
+### Phase 7 commute app entrance — 2026-11-30 — Youni
+- Promoted the live route app to the first screen of Your commute: editorial forest-green hero, direct `Explore my commute` link to https://ovaceves-nyc-crashes.hf.space/app, visible new-tab notice and an actual published Penn Station–Grand Central route preview.
+- Kept the static preset explorer below an introductory section, with a secondary anchor from the hero and a repeated app action at the bottom. No analytical code, frozen numbers or published data changed.
+- Validation: all six Quarto pages rendered; published/site fingerprints verified; 379 tests passed. Chrome checked 1440/1000/768/390/320 px without horizontal overflow, primary action visible within the first screen, working walk/bike/drive controls, correct app popup and visible app link with JavaScript disabled.
+- Prepared locally on `youni` for review; no commit, push, main merge or deployment in this session.
+
+### Phase 7 commute app entrance release — 2026-11-30 — Youni
+- Youni authorized publishing this reviewed UI change to main. Release follows the existing youni → PR → main workflow; GitHub Pages deploys from main. Validation is recorded in the entry above.
