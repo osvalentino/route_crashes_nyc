@@ -247,3 +247,79 @@ def test_preset_in_miles_does_not_change_the_published_result():
         al.map_layers(e["result"], r["route_index"], unit="mi")
     al.alternatives_table(e["result"]["routes"], e["mode"], "mi")
     assert e["result"] == before
+
+
+# --------------------------------------------------------------------------- #
+# Search-box suggestions: debounce and stale-response guard (no network, no UI)
+# --------------------------------------------------------------------------- #
+def _suggester(delay=0.02, **kw):
+    calls = []
+
+    def lookup(text):
+        calls.append(text)
+        return [f"match for {text}"]
+    return al.Suggester(lookup, delay=delay, **kw), calls
+
+
+def test_suggester_debounce_only_looks_up_after_a_pause():
+    import asyncio
+    sg, calls = _suggester()
+
+    async def typing(text, gap):
+        tasks = []
+        for i in range(1, len(text) + 1):          # one keystroke at a time, faster than the debounce delay
+            tasks.append(asyncio.create_task(sg.suggest("origin", sg.typed("origin", text[:i]), text[:i])))
+            await asyncio.sleep(gap)
+        return await asyncio.gather(*tasks)
+    out = asyncio.run(typing("Queens College", gap=0.002))
+    assert calls == ["Queens College"]                       # one lookup, for the final text only
+    assert out[:-1] == [None] * (len("Queens College") - 1) and out[-1] == ["match for Queens College"]
+
+
+def test_suggester_min_chars_and_skip():
+    import asyncio
+    sg, calls = _suggester(skip=lambda t: "&" in t)
+    assert not sg.wanted("Qu") and not sg.wanted("   ab  ") and sg.wanted("Que")
+    assert not sg.wanted("Main St & 5th Ave")
+    assert asyncio.run(sg.suggest("o", sg.typed("o", "Qu"), "Qu")) is None
+    assert asyncio.run(sg.suggest("o", sg.typed("o", "A & B"), "A & B")) is None
+    assert calls == []
+
+
+def test_suggester_drops_responses_that_return_after_more_typing():
+    import asyncio, threading
+    release = threading.Event()
+    calls = []
+
+    def slow_lookup(text):
+        calls.append(text)
+        release.wait(2)
+        return [text]
+    sg = al.Suggester(slow_lookup, delay=0.0)
+
+    async def run():
+        first = asyncio.create_task(sg.suggest("origin", sg.typed("origin", "Queens"), "Queens"))
+        while not calls:                                     # lookup for "Queens" is now in flight
+            await asyncio.sleep(0.001)
+        sg.typed("origin", "Queens College")                 # the user keeps typing meanwhile
+        release.set()
+        return await first
+    assert asyncio.run(run()) is None                        # stale: never shown
+    # boxes are independent: typing in the end box does not cancel the start box
+    sg2, _ = _suggester(delay=0.0)
+    t = sg2.typed("origin", "Queens College")
+    sg2.typed("destination", "Flushing")
+    assert asyncio.run(sg2.suggest("origin", t, "Queens College")) == ["match for Queens College"]
+
+
+def test_suggester_failed_lookup_means_no_suggestions_and_is_current_guard():
+    import asyncio
+
+    def broken(text):
+        raise RuntimeError("GeoSearch down")
+    sg = al.Suggester(broken, delay=0.0)
+    assert asyncio.run(sg.suggest("o", sg.typed("o", "Queens"), "Queens")) is None
+    assert al.Suggester.is_current("Queens College", "Queens College")
+    assert not al.Suggester.is_current("Queens College", "Queens Col")
+    assert not al.Suggester.is_current("Queens Colleg", "Queens College")
+    assert al.Suggester.is_current(None, "")

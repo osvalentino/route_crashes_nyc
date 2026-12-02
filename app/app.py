@@ -60,10 +60,18 @@ HEADER_CSS = """
 
 
 
-def _endpoint_box(name: str) -> pn.widgets.AutocompleteInput:
-    return pn.widgets.AutocompleteInput(name=name, placeholder="Address or place, e.g. 350 5th Ave",
-                                        options=[], restrict=False, case_sensitive=False, min_characters=3,
-                                        search_strategy="includes")
+def _endpoint_box(name: str) -> pn.widgets.TextInput:
+    """A plain text box. Suggestions go to a separate Select (see ``_match_list``), never into the box itself:
+    Panel's AutocompleteInput resets the typed text whenever its options change, and only opens its menu on
+    the next keystroke, so it could not show debounced server-side suggestions."""
+    return pn.widgets.TextInput(name=name, placeholder="Address or place, then Enter (e.g. 350 5th Ave)")
+
+
+NO_MATCH_PICKED = ""
+
+
+def _match_list() -> pn.widgets.Select:
+    return pn.widgets.Select(name="", options={}, visible=False, styles={"margin-top": "-6px"})
 
 
 class CommuteApp:
@@ -71,12 +79,15 @@ class CommuteApp:
         self.layers = score.get_layers()
         self.doc = pn.state.curdoc
         self.ends = {"origin": None, "destination": None}      # GeocodeResult or None
+        self._end_version = {"origin": 0, "destination": 0}    # bumped whenever an endpoint is set
         self.suggestions = {"origin": {}, "destination": {}}    # label -> GeocodeResult
         self.click_next = "origin"
         self.result: dict | None = None
         self.preset_entry: dict | None = None
         self.selected = 0
         self._sections_cache: dict = {}
+        self.suggester = al.Suggester(lambda t: geocode.autocomplete(t, size=al.SUGGEST_MAX),
+                                      skip=geocode.looks_like_intersection)
         self._build_widgets()
         self._build_map()
         self._build_charts()
@@ -95,11 +106,13 @@ class CommuteApp:
                                                                                "Drive": "drive"},
                                                 value="walk", button_type="primary", button_style="outline")
         self.box = {"origin": _endpoint_box("Start"), "destination": _endpoint_box("End")}
+        self.matches = {k: _match_list() for k in self.box}
         self.matched = {k: pn.pane.Markdown("", styles={"font-size": "0.85rem", "margin-top": "-6px"})
                         for k in self.box}
         for k, w in self.box.items():
             w.param.watch(lambda e, k=k: self._on_typing(k, e.new), "value_input")
-            w.param.watch(lambda e, k=k: self._on_pick(k, e.new), "value")
+            w.param.watch(lambda e, k=k: self._on_enter(k), "value")      # Enter, or leaving the box
+            self.matches[k].param.watch(lambda e, k=k: self._on_pick(k, e.new), "value")
         self.swap = pn.widgets.Button(name="⇅ Swap", button_type="light")
         self.reset = pn.widgets.Button(name="Reset", button_type="light")
         self.go = pn.widgets.Button(name="Score route", button_type="primary")
@@ -195,21 +208,50 @@ class CommuteApp:
         self.matched[k].object = "" if g is None else f"Matched: **{g.label}**"
 
     def _set_end(self, k, g):
+        self._end_version[k] += 1
         self.ends[k] = g
         self._label(k)
         self._draw_endpoints()
 
     def _on_typing(self, k, text):
-        if not text or len(text.strip()) < 3 or geocode.looks_like_intersection(text) or OFFLINE:
+        """Every keystroke: schedule a debounced lookup. Never writes to the box."""
+        token = self.suggester.typed(k, text)
+        if OFFLINE or not self.suggester.wanted(text):
             return
-        try:
-            res = geocode.autocomplete(text, size=6)
-        except geocode.GeocodeError:
-            return
-        self.suggestions[k] = {r.label: r for r in res}
-        self.box[k].options = list(self.suggestions[k])
+        pn.state.execute(partial(self._suggest, k, token, text))
 
-    def _on_pick(self, k, text):
+    async def _suggest(self, k, token, text):
+        res = await self.suggester.suggest(k, token, text)
+        if res is not None:
+            self._ui(partial(self._apply_suggestions, k, text, res))
+
+    def _apply_suggestions(self, k, text, res):
+        if not self.suggester.is_current(self.box[k].value_input, text):
+            return                                   # the user kept typing: drop the stale response
+        self.suggestions[k] = {r.label: r for r in res}
+        self._show_matches(k)
+
+    def _show_matches(self, k):
+        """Fill the match list under box ``k`` (the box itself is never written to)."""
+        labels = list(self.suggestions[k])[:al.SUGGEST_MAX]
+        head = f"{len(labels)} match{'es' if len(labels) != 1 else ''}: pick one" if labels else "No matches"
+        self.matches[k].options = {head: NO_MATCH_PICKED, **{lab: lab for lab in labels}}
+        self.matches[k].value = NO_MATCH_PICKED
+        self.matches[k].visible = bool(labels)
+
+    def _hide_matches(self, k):
+        self.suggestions[k] = {}
+        self.matches[k].options = {}
+        self.matches[k].visible = False
+
+    def _on_pick(self, k, label):
+        """A match was chosen from the list under the box."""
+        if label and label in self.suggestions[k]:
+            self._set_end(k, self.suggestions[k][label])
+
+    def _on_enter(self, k):
+        """Enter in a box: use the match with exactly that text, else geocode the text (off the event loop)."""
+        text = (self.box[k].value_input or "").strip()
         if not text:
             return
         if text in self.suggestions[k]:
@@ -218,11 +260,29 @@ class CommuteApp:
         if OFFLINE:
             self.matched[k].object = "Offline mode: use a preset."
             return
+        self.matched[k].object = "Looking up…"
+        pn.state.execute(partial(self._geocode_text, k, text, self._end_version[k]))
+
+    async def _geocode_text(self, k, text, version):
+        g, err = await self._lookup(text)
+        self._ui(partial(self._apply_geocode, k, text, g, err, version))
+
+    @staticmethod
+    async def _lookup(text):
         try:
-            self._set_end(k, geocode.geocode(text))
+            return await asyncio.to_thread(geocode.geocode, text), None
         except geocode.GeocodeError as exc:
+            return None, exc.message
+
+    def _apply_geocode(self, k, text, g, err, version):
+        if (self._end_version[k] != version          # a match was picked (or the map clicked) meanwhile
+                or not self.suggester.is_current((self.box[k].value_input or "").strip(), text)):
+            return                                   # ... or the box changed while looking up
+        if g is not None:
+            self._set_end(k, g)
+        else:
             self.ends[k] = None
-            self.matched[k].object = f"⚠ {exc.message}"
+            self.matched[k].object = f"⚠ {err}"
             self._draw_endpoints()
 
     def _on_tap(self, event):
@@ -237,13 +297,19 @@ class CommuteApp:
             return
         if k == "origin":
             self.ends["destination"] = None
-            self.box["destination"].value = ""
+            self._clear_box("destination")
             self._label("destination")
-        self.box[k].value_input = ""
+        self._clear_box(k)
         self._set_end(k, g)
         self.click_next = "destination" if k == "origin" else "origin"
         self.fig.title.text = "Click to set the end" if self.click_next == "destination" else \
             "Click to set a new start (or press Score route)"
+
+    def _clear_box(self, k):
+        """Empty a box and its match list (map clicks and Reset only; typing handlers never write the box)."""
+        self.suggester.typed(k, "")                  # drops any lookup still in flight for this box
+        self.box[k].value = self.box[k].value_input = ""
+        self._hide_matches(k)
 
     def _on_swap(self, _):
         o, d = self.ends["origin"], self.ends["destination"]
@@ -254,8 +320,8 @@ class CommuteApp:
 
     def _on_reset(self, _):
         self.ends = {"origin": None, "destination": None}
-        for k, w in self.box.items():
-            w.value = ""
+        for k in self.box:
+            self._clear_box(k)
             self._label(k)
         self.click_next = "origin"
         self.fig.title.text = "Click to set the start, then the end"
@@ -271,7 +337,7 @@ class CommuteApp:
     # ------------------------------------------------------------------ scoring
     def _set_presets_only(self, on: bool, msg: str):
         self.live_disabled = on
-        for w in (*self.box.values(), self.go, self.swap):
+        for w in (*self.box.values(), *self.matches.values(), self.go, self.swap):
             w.disabled = on
         self.alert.object, self.alert.visible = msg, bool(on)
         self.click_hint.visible = not on
@@ -287,13 +353,23 @@ class CommuteApp:
         self.status.object = text
 
     async def _on_score(self, _):
+        # UI changes below go through self._ui: after an ``await`` this callback no longer holds the document lock.
+        for k in ("origin", "destination"):         # typed but not confirmed with Enter: look it up now
+            text = (self.box[k].value_input or "").strip()
+            if self.ends[k] is None and text and not OFFLINE:
+                version = self._end_version[k]
+                g, err = await self._lookup(text)
+                if g is not None and version == self._end_version[k]:
+                    self.ends[k] = g
+                self._ui(partial(self._apply_geocode, k, text, g, err, version))
         o, d = self.ends["origin"], self.ends["destination"]
         if o is None or d is None:
-            self.status.object = "⚠ Set a start and an end first (type an address, pick a suggestion, or click the map)."
+            self._ui(partial(setattr, self.status, "object", "⚠ Set a start and an end first (type an address and "
+                             "press Enter, pick a match, or click the map)."))
             return
         mode = self.mode.value
         self.preset_entry = None
-        self._busy(True, "Routing and scoring… the main route appears first, alternatives follow.")
+        self._ui(partial(self._busy, True, "Routing and scoring… the main route appears first, alternatives follow."))
         try:
             if OFFLINE:
                 result = score.score_route_stub(o.label, d.label, mode)
@@ -332,6 +408,7 @@ class CommuteApp:
         self.mode.value = entry["mode"]
         for k in ("origin", "destination"):
             p = entry[k]
+            self._end_version[k] += 1
             self.ends[k] = geocode.GeocodeResult(p["label"], p["lon"], p["lat"], p["confidence"], p["borough"],
                                                  p["source"])
             self._label(k)
@@ -442,8 +519,8 @@ class CommuteApp:
     def view(self):
         controls = pn.Column(
             pn.pane.Markdown("Recorded crashes along a route in New York City, 2021–2025."),
-            self.alert, pn.Row(self.mode, self.units), self.box["origin"], self.matched["origin"], self.box["destination"],
-            self.matched["destination"], pn.Row(self.swap, self.reset), self.go, self.click_hint,
+            self.alert, pn.Row(self.mode, self.units), self.box["origin"], self.matches["origin"], self.matched["origin"],
+            self.box["destination"], self.matches["destination"], self.matched["destination"], pn.Row(self.swap, self.reset), self.go, self.click_hint,
             pn.layout.Divider(), self.preset, self.preset_go, pn.layout.Divider(),
             self.how_to_read,
             styles={"flex": "1 1 300px", "max-width": "440px"}, min_width=260)

@@ -734,3 +734,26 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   mi → km; values converted as expected, percentiles identical, Route 2 kept, no console errors and no ORS
   requests. Screenshots `app/screenshots/desktop_12_units_km.png`, `desktop_13_units_mi.png`. The Space needs a
   redeploy (`app/build_space.sh`) to show the toggle.
+
+### App search-box typing fix — 2026-12-02 — Osvaldo
+- Fast-forwarded `valentino` to main (PR #20). Display/input-only change to the app; numbers frozen: no scoring,
+  data, preset or website change.
+- Reproduced locally in headless Chromium: after picking a suggestion (or pressing Enter), typing a new place wiped
+  the box at the third letter ("Flushing Library" → "shing Library"). Two causes: `_on_typing` called GeoSearch
+  synchronously on every keystroke (blocking the event loop), and Panel's `AutocompleteInput` (a select widget)
+  resets `value` to "" whenever new `options` don't contain the current value, which BokehJS writes into the input.
+- Steps 1–4 first: `app_logic.Suggester` (0.4 s debounce, 3+ characters, intersections skipped, lookup via
+  `asyncio.to_thread`, results applied through the document's next-tick path, stale responses dropped unless the box
+  still holds exactly the looked-up text; typing handlers never write the box). The box still reset after a pick
+  (Panel internals), and the AutocompleteInput only opens its menu on a keystroke, so debounced suggestions never
+  showed. Step 6: each box is now a `TextInput` plus a `Select` of up to 6 matches; picking one sets the endpoint;
+  Enter/blur geocodes the text off the event loop; Score route looks up typed-but-unconfirmed text first; a
+  per-endpoint version stops a late lookup from overwriting a pick, a preset or a map click. Matched label,
+  intersection warning and map clicks work as before.
+- Browser test (live GeoSearch, also with 0.7 s added to every lookup to mimic the Space): "Queens College" and
+  "Flushing Library" typed at ~8 and ~2 characters/s in both boxes kept every character; matches listed; pick sets
+  the matched label; retyping after a pick keeps every character; Enter geocodes; intersection warning shown; map
+  click sets the start and clears the box; one Score (end typed without Enter) scored a 3.24 km walk (1 ORS request).
+  Presets-only mode (no key) unchanged. No console errors.
+- Tests: 4 new `Suggester` tests (debounce, min length/skip, stale response after more typing, failed lookup and
+  the is-current guard); 390 passed. The Space needs a redeploy (`app/build_space.sh`).
