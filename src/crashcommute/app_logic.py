@@ -6,6 +6,7 @@ without crash data are "not covered by the crash data", never zero.
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hashlib
 import json
@@ -182,6 +183,55 @@ def presets_only(quota: dict | None, has_key: bool, reserve: int = PRESET_RESERV
         return True, ("Today's live-routing allowance is almost used up, so only the preset commutes are available "
                       "until it resets (about 01:15 UTC).")
     return False, ""
+
+
+# --------------------------------------------------------------------------- #
+# Search-box suggestions: debounced, off the event loop, stale responses dropped
+# --------------------------------------------------------------------------- #
+SUGGEST_DELAY_S = 0.4
+SUGGEST_MIN_CHARS = 3
+SUGGEST_MAX = 6
+
+
+class Suggester:
+    """Debounced, stale-safe address suggestions for a search box (no UI code, so it can be unit-tested).
+
+    ``typed(key, text)`` is called on every keystroke and returns a token. ``suggest(key, token, text)``
+    waits ``delay`` seconds, gives up if another keystroke arrived in the meantime (newer token) or the
+    text is too short / skipped, runs ``lookup(text)`` in a worker thread (never blocking the event loop),
+    and returns the results, or None if the box moved on while the lookup was running. The UI must still
+    check :meth:`is_current` against the box's text before showing results.
+    """
+
+    def __init__(self, lookup, delay: float = SUGGEST_DELAY_S, min_chars: int = SUGGEST_MIN_CHARS, skip=None):
+        self.lookup, self.delay, self.min_chars, self.skip = lookup, delay, min_chars, skip
+        self._token: dict = {}
+
+    def wanted(self, text) -> bool:
+        t = (text or "").strip()
+        return len(t) >= self.min_chars and not (self.skip and self.skip(t))
+
+    def typed(self, key, text) -> int:
+        self._token[key] = self._token.get(key, 0) + 1
+        return self._token[key]
+
+    def latest(self, key, token) -> bool:
+        return self._token.get(key) == token
+
+    async def suggest(self, key, token, text):
+        await asyncio.sleep(self.delay)
+        if not self.latest(key, token) or not self.wanted(text):
+            return None
+        try:
+            res = await asyncio.to_thread(self.lookup, text)
+        except Exception:  # noqa: BLE001  (a failed lookup just means no suggestions)
+            return None
+        return res if self.latest(key, token) else None
+
+    @staticmethod
+    def is_current(box_text, looked_up_text) -> bool:
+        """Show results only if the box still holds exactly the text that was looked up."""
+        return (box_text or "") == (looked_up_text or "")
 
 
 # --------------------------------------------------------------------------- #

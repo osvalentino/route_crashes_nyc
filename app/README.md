@@ -1,7 +1,7 @@
 # Phase 6 app: "How crash-prone is my commute?"
 
 A Panel app over `crashcommute.score.score_route()`: pick walk/bike/drive, type a start and an end
-(GeoSearch autocomplete) or click the map, and see the recorded crashes along each ORS route (2021–2025):
+(GeoSearch suggestions appear in a list under the box) or click the map, and see the recorded crashes along each ORS route (2021–2025):
 crashes per covered km, counts by severity, people hurt by road user, coverage and what is not covered
 (and why), the percentile against reference routes, crashes by hour and by severity, crash points and
 hotspot centres, alternatives side by side. Twelve preset commutes work with no network at all.
@@ -9,6 +9,14 @@ hotspot centres, alternatives side by side. Twelve preset commutes work with no 
 Code: `app/app.py` (UI only) and `src/crashcommute/app_logic.py` (summary card, map layers, messages,
 presets-only switch, result cache, progressive scoring; unit-tested in `tests/test_app_logic.py`).
 Screenshots: `app/screenshots/`.
+
+**Start/end boxes.** Each box is a plain text input. About 0.4 s after you stop typing (3+ characters, not an
+intersection), the app asks GeoSearch for up to 6 matches in a worker thread and lists them in a select under the
+box; picking one sets that endpoint ("Matched: …"). Enter (or leaving the box) geocodes the typed text, and
+**Score route** looks up any typed but unconfirmed text first. A response that comes back after you have typed
+more is dropped, and typing handlers never write to the box (`app_logic.Suggester`, unit-tested). This replaced
+Panel's `AutocompleteInput` on Dec 2: it reset the typed text whenever new options arrived after a pick or Enter,
+and it only opens its menu on a keystroke, so it could not show debounced suggestions.
 
 **Units (km | mi).** The toggle next to the travel mode switches every displayed distance between kilometres
 (the default, as on the website) and miles: route, covered and not-covered lengths, crashes, injury/fatal crashes
