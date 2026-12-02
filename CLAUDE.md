@@ -715,3 +715,22 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 
 ### Phase 7 commute app entrance release — 2026-11-30 — Youni
 - Youni authorized publishing this reviewed UI change to main. Release follows the existing youni → PR → main workflow; GitHub Pages deploys from main. Validation is recorded in the entry above.
+
+### App units toggle (km | mi) — 2026-12-02 — Osvaldo
+- Fast-forwarded `valentino` to main (Youni's PR #19). Display-only change to the app; numbers frozen: no scoring,
+  published data, preset or website change.
+- `app_logic`: one conversion helper `convert(value, unit, per=False)` (1 mi = 1.609344 km) with `fmt_length`,
+  `bin_label` ("1.5-3 km" → "1.5–3 km" / "0.9–1.9 mi") and `convert_text` (distances inside data notes and
+  low-data reasons). `summary_card`, `summary_html`, `percentile_text`, `alternatives_table`, `map_layers` and the
+  new `how_to_read` take `unit` (default km). The card and table now also show injury+fatal crashes and people
+  injured/killed per covered km/mile (from the existing metrics). The hotspot flag reads "spread out (>0.6 mi)" in
+  miles; "How to read this" adds that percentiles are the same in either unit.
+- `app/app.py`: km | mi toggle beside the travel mode, default km; switching re-renders the current result and
+  keeps the selected route (no re-scoring, no ORS). Map geometry and axes unchanged; the not-covered hover uses
+  the converted length.
+- Tests: 7 new unit tests (helper, bins/text, summary card/HTML, percentile text, alternatives table, map labels
+  and how-to-read in both units; a preset rendered in miles leaves the published result unchanged); 386 passed.
+- Checked locally presets-only with no key in headless Chromium: Penn → Grand Central loaded, km → mi, Route 2,
+  mi → km; values converted as expected, percentiles identical, Route 2 kept, no console errors and no ORS
+  requests. Screenshots `app/screenshots/desktop_12_units_km.png`, `desktop_13_units_mi.png`. The Space needs a
+  redeploy (`app/build_space.sh`) to show the toggle.

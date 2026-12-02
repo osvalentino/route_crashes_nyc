@@ -140,3 +140,110 @@ def test_fit_aspect_keeps_metres_per_pixel_equal():
     assert (x1 - x0) / 900 == pytest.approx((y1 - y0) / 450) and y1 - y0 == pytest.approx(4000)
     x0, x1, y0, y1 = al.fit_aspect(0, 9000, 0, 100, width_px=900, height_px=450)
     assert (x1 - x0) == pytest.approx(9000) and (y1 - y0) == pytest.approx(4500)
+
+
+# --------------------------------------------------------------------------- #
+# Display units (km | mi): labels only, never the scores
+# --------------------------------------------------------------------------- #
+MI = 1.609344
+
+
+def test_convert_helper_lengths_rates_and_none():
+    assert al.KM_PER_MI == MI
+    assert al.convert(1.609344, "mi") == pytest.approx(1.0)
+    assert al.convert(10.0, "km") == 10.0
+    assert al.convert(2.0, "mi", per=True) == pytest.approx(2 * MI)       # 2 per km = 3.22 per mile
+    assert al.convert(None, "mi") is None and al.convert(None, "mi", per=True) is None
+    assert al.fmt_length(1.609344, "mi") == "1.00 mi" and al.fmt_length(1.5, "km") == "1.50 km"
+    with pytest.raises(ValueError):
+        al.convert(1.0, "ft")
+
+
+def test_bin_labels_and_text_conversion():
+    assert al.bin_label("1.5-3 km", "km") == "1.5–3 km"
+    assert al.bin_label("1.5-3 km", "mi") == "0.9–1.9 mi"
+    assert al.bin_label("15-40 km", "mi") == "9.3–24.9 mi"
+    assert al.bin_label(None, "mi") is None
+    note = "The X cluster is spread out (parts are more than 1 km apart)."
+    assert al.convert_text(note, "km") == note
+    assert al.convert_text(note, "mi") == "The X cluster is spread out (parts are more than 0.6 mi apart)."
+    assert al.convert_text("0.22 km of this route is on paths", "mi") == "0.14 mi of this route is on paths"
+    assert al.convert_text("routes of 1.5-3 km, per covered km", "mi") == "routes of 0.9–1.9 mi, per covered mile"
+    assert al.convert_text("Only 40% of this route has crash data (needs at least 50%).", "mi") \
+        == "Only 40% of this route has crash data (needs at least 50%)."
+
+
+def test_summary_card_and_html_in_both_units(stub):
+    r0 = stub["routes"][0]
+    km, mi = al.summary_card(r0, "walk", "km"), al.summary_card(r0, "walk", "mi")
+    met = r0["metrics"]
+    assert km["crashes_per_unit"] == met["crashes_per_km"]
+    assert mi["crashes_per_unit"] == pytest.approx(met["crashes_per_km"] * MI)
+    assert mi["injury_fatal_per_unit"] == pytest.approx(met["injury_fatal_per_km"] * MI)
+    assert mi["persons_injured_per_unit"] == pytest.approx(met["persons_injured_per_km"] * MI)
+    assert mi["persons_killed_per_unit"] == pytest.approx(met["persons_killed_per_km"] * MI)
+    assert mi["length"] == f"{r0['distance_km'] / MI:.2f} mi" and km["length"] == f"{r0['distance_km']:.2f} km"
+    assert mi["covered_length"] == f"{r0['coverage']['covered_km'] / MI:.2f} mi"
+    # scored values, counts and the percentile itself do not change with the unit
+    for k in ("length_km", "crashes_per_km", "covered_km", "crashes", "coverage_share", "percentile", "people"):
+        assert km[k] == mi[k]
+    h_km, h_mi = al.summary_html(km, "walk"), al.summary_html(mi, "walk")
+    assert "per covered km" in h_km and "per covered mile" not in h_km
+    assert "per covered mile" in h_mi and " km" not in h_mi
+    assert f"{met['crashes_per_km'] * MI:,.1f}" in h_mi
+    withheld = al.summary_card(stub["routes"][1], "walk", "mi")
+    assert withheld["not_covered"] and all(x["length"].endswith(" mi") for x in withheld["not_covered"])
+    assert not FORBIDDEN.search(al.summary_html(withheld, "walk"))
+
+
+def test_percentile_text_identical_percentile_both_units(stub):
+    r0 = stub["routes"][0]
+    t_km, t_mi = al.percentile_text(r0, "walk", "km"), al.percentile_text(r0, "walk", "mi")
+    p = f"{r0['percentile']:.0f}%"
+    assert p in t_km and p in t_mi
+    assert "per covered km" in t_km and "per covered mile" in t_mi
+    assert al.bin_label(r0["percentile_bin"], "mi") in t_mi and al.bin_label(r0["percentile_bin"], "km") in t_km
+
+
+def test_alternatives_table_both_units(stub):
+    km = al.alternatives_table(stub["routes"], "walk", "km")
+    mi = al.alternatives_table(stub["routes"], "walk", "mi")
+    assert "Length (km)" in km and "Crashes per covered km" in km and "Injury or fatal crashes per covered km" in km
+    assert "Length (mi)" in mi and "Crashes per covered mile" in mi and "People injured or killed per covered mile" in mi
+    assert not any("km" in c for c in mi.columns)
+    for r, (_, a), (_, b) in zip(stub["routes"], km.iterrows(), mi.iterrows()):
+        m = r["metrics"]
+        assert b["Length (mi)"] == pytest.approx(r["distance_km"] / MI, abs=0.006)
+        assert b["Crashes per covered mile"] == pytest.approx(m["crashes_per_km"] * MI, abs=0.006)
+        assert b["Injury or fatal crashes per covered mile"] == pytest.approx(m["injury_fatal_per_km"] * MI, abs=0.006)
+        people = m["persons_injured_per_km"] + m["persons_killed_per_km"]
+        assert b["People injured or killed per covered mile"] == pytest.approx(people * MI, abs=0.006)
+        assert a["Percentile"] == b["Percentile"]                          # percentiles identical
+
+
+def test_map_labels_and_how_to_read_in_miles(stub):
+    stub["routes"][0]["sections"] = [
+        {"status": "off_street", "covered": False, "km": 1.609344, "geometry": stub["routes"][0]["geometry"]}]
+    stub["routes"][0]["hotspots"][0]["diffuse_extent"] = True
+    km, mi = al.map_layers(stub, 0, unit="km"), al.map_layers(stub, 0, unit="mi")
+    assert km["not_covered"]["length"] == ["1.61 km"] and mi["not_covered"]["length"] == ["1.00 mi"]
+    assert km["not_covered"]["xs"] == mi["not_covered"]["xs"]              # geometry unchanged
+    assert "spread out (>1 km)" in km["hotspots"]["flags"].iloc[0]
+    assert "spread out (>0.6 mi)" in mi["hotspots"]["flags"].iloc[0]
+    assert list(km["points"]["x"]) == list(mi["points"]["x"])
+    h_km, h_mi = al.how_to_read("km"), al.how_to_read("mi")
+    assert "Crashes per covered km" in h_km and "Crashes per covered mile" in h_mi
+    assert "same in either unit" in h_km and "same in either unit" in h_mi
+    assert not FORBIDDEN.search(h_mi)
+
+
+def test_preset_in_miles_does_not_change_the_published_result():
+    import copy
+    e = presets.load_preset("walk-penn-grand-central")
+    before = copy.deepcopy(e["result"])
+    for r in e["result"]["routes"]:
+        card = al.summary_card(r, e["mode"], "mi")
+        assert all(" km" not in n for n in card["data_notes"])
+        al.map_layers(e["result"], r["route_index"], unit="mi")
+    al.alternatives_table(e["result"]["routes"], e["mode"], "mi")
+    assert e["result"] == before

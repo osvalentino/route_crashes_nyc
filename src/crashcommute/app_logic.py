@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,87 @@ def fmt(x, digits=1):
     return "–" if x is None else f"{x:,.{digits}f}"
 
 
+# --------------------------------------------------------------------------- #
+# Display units (km | mi). Scores, percentiles and published data stay in km; only labels change.
+# --------------------------------------------------------------------------- #
+KM_PER_MI = 1.609344
+UNITS = ("km", "mi")
+UNIT_ABBR = {"km": "km", "mi": "mi"}          # compact labels: lengths, table headers, hover
+UNIT_WORD = {"km": "km", "mi": "mile"}        # prose: "per covered km" / "per covered mile"
+
+
+def convert(value, unit: str = "km", *, per: bool = False):
+    """The one distance conversion used for display. ``value`` is in km (a length) or, with ``per=True``,
+    a rate per km. Returns it in ``unit`` (km or mi); None stays None."""
+    if unit not in UNITS:
+        raise ValueError(f"unit must be one of {UNITS}, not {unit!r}")
+    if value is None or unit == "km":
+        return value
+    return value * KM_PER_MI if per else value / KM_PER_MI
+
+
+def fmt_length(km, unit: str = "km", digits: int = 2) -> str:
+    """'1.78 km' or '1.10 mi'."""
+    v = convert(km, unit)
+    return "–" if v is None else f"{v:,.{digits}f} {UNIT_ABBR[unit]}"
+
+
+def bin_label(bin_text: str | None, unit: str = "km") -> str | None:
+    """Reference length bin for display: '1.5-3 km' -> '1.5–3 km' or '0.9–1.9 mi' (one decimal in miles)."""
+    if not bin_text:
+        return bin_text
+    m = re.fullmatch(r"\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*km\s*", str(bin_text))
+    if not m:
+        return convert_text(str(bin_text), unit)
+    if unit == "km":
+        return f"{m.group(1)}–{m.group(2)} km"
+    lo, hi = (convert(float(g), unit) for g in m.groups())
+    return f"{lo:.1f}–{hi:.1f} {UNIT_ABBR[unit]}"
+
+
+_RANGE_KM = re.compile(r"(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*km\b")
+_NUM_KM = re.compile(r"(\d+(?:\.(\d+))?)\s*km\b")
+_PER_KM = re.compile(r"\bper (covered )?km\b")
+
+
+def convert_text(text: str, unit: str = "km") -> str:
+    """Convert distances inside free text (data notes): ranges like '1.5-3 km', single values like '0.22 km'
+    (same decimals, at least one) and 'per (covered) km'. Unchanged in km."""
+    if unit == "km" or not text:
+        return text
+    text = _RANGE_KM.sub(lambda m: bin_label(m.group(0), unit), text)
+
+    def one(m):
+        digits = max(1, len(m.group(2) or ""))
+        return f"{convert(float(m.group(1)), unit):.{digits}f} {UNIT_ABBR[unit]}"
+    text = _NUM_KM.sub(one, text)
+    return _PER_KM.sub(lambda m: f"per {m.group(1) or ''}{UNIT_WORD[unit]}", text)
+
+
+def how_to_read(unit: str = "km") -> str:
+    """The app's 'How to read this' panel, in the chosen display unit."""
+    w = UNIT_WORD[unit]
+    return f"""
+**How to read this**
+
+* Counts are **crashes recorded by NYPD in 2021–2025** on the streets this route uses: crashes
+  involving pedestrians (walk), cyclists and e-bike/e-scooter riders (bike) or all crashes (drive).
+  They describe how common recorded crashes were along the route, not what will happen on your trip.
+* **Crashes per covered {w}** divides by the length that has crash data. Grey dashed stretches are
+  **not covered by the crash data** (park paths, separate paths, some highway ramps): that is not the
+  same as zero crashes.
+* Highways and bridges use each road's average recorded crash rate in both directions, so those counts
+  can be fractional and are not drawn as points.
+* The **percentile** compares the route with reference routes of similar length across all of NYC
+  (200 per mode).
+* Percentiles are the same in either unit: switching between km and miles changes the labels, not the comparison.
+* Dots are individual crashes (darker and larger = more severe); diamonds mark the centre of an
+  injury-crash cluster (hotspot).
+
+[Methods and limitations on the project website]({METHODS_URL})
+"""
+
+
 def error_message(result: dict) -> str:
     """Plain-language message for a ``status == "error"`` result."""
     err = result.get("error") or {}
@@ -105,61 +187,74 @@ def presets_only(quota: dict | None, has_key: bool, reserve: int = PRESET_RESERV
 # --------------------------------------------------------------------------- #
 # Summary card, charts and tables
 # --------------------------------------------------------------------------- #
-def percentile_text(route: dict, mode: str) -> str:
+def percentile_text(route: dict, mode: str, unit: str = "km") -> str:
     p = route.get("percentile")
     if p is not None:
-        n, b = route.get("percentile_reference_n"), route.get("percentile_bin")
-        txt = (f"More recorded {MODE_NOUN[mode]} crashes per covered km than {p:.0f}% of {n} reference "
-               f"{MODE_NOUN[mode]} routes of similar length ({b}) across all of NYC.")
+        n, b = route.get("percentile_reference_n"), bin_label(route.get("percentile_bin"), unit)
+        txt = (f"More recorded {MODE_NOUN[mode]} crashes per covered {UNIT_WORD[unit]} than {p:.0f}% of {n} "
+               f"reference {MODE_NOUN[mode]} routes of similar length ({b}) across all of NYC.")
         if route.get("percentile_provisional"):
             txt += " Provisional: more reference routes are still being added."
         return txt
     reasons = route.get("low_data_reasons") or []
     if reasons:
-        return "No comparison with other routes: " + " ".join(reasons)
+        return "No comparison with other routes: " + " ".join(convert_text(r, unit) for r in reasons)
     return "No comparison with other routes: no reference routes of this length are available."
 
 
-def summary_card(route: dict, mode: str) -> dict:
-    """Values for one route's summary card."""
+def summary_card(route: dict, mode: str, unit: str = "km") -> dict:
+    """Values for one route's summary card. ``*_km`` keys are the scored values; the ``*_unit``/``length``
+    keys are the same values converted to the display ``unit``."""
     cov, cr, pe, met = route["coverage"], route["crashes"], route["people"], route["metrics"]
     pdo = max(0.0, cr["total"] - cr["injury"] - cr["fatal"])
-    not_cov = [{"reason": NOT_COVERED_LABELS.get(k, k), "km": v}
+    not_cov = [{"reason": NOT_COVERED_LABELS.get(k, k), "km": v, "length": fmt_length(v, unit)}
                for k, v in cov["not_covered_km"].items() if v and v >= 0.005]
     people = [{"who": who, "injured": pe[f"{key}_injured"], "killed": pe[f"{key}_killed"]} for who, key in PEOPLE_ROWS]
+    pi, pk = met.get("persons_injured_per_km"), met.get("persons_killed_per_km")
     return {
+        "unit": unit,
         "route_index": route["route_index"],
         "length_km": route["distance_km"],
+        "length": fmt_length(route["distance_km"], unit),
         "duration_min": route.get("duration_min"),
         "primary_label": PRIMARY_LABEL[mode],
         "crashes_per_km": met["crashes_per_km"],
         "injury_fatal_per_km": met["injury_fatal_per_km"],
+        "crashes_per_unit": convert(met["crashes_per_km"], unit, per=True),
+        "injury_fatal_per_unit": convert(met["injury_fatal_per_km"], unit, per=True),
+        "persons_injured_per_unit": convert(pi, unit, per=True),
+        "persons_killed_per_unit": convert(pk, unit, per=True),
         "crashes": {"total": cr["total"], "fatal": cr["fatal"], "injury": cr["injury"], "no_injury": round(pdo, 2)},
         "people": people,
         "coverage_share": cov["coverage_share"],
         "covered_km": cov["covered_km"],
+        "covered_length": fmt_length(cov["covered_km"], unit),
         "not_covered": not_cov,
         "percentile": route.get("percentile"),
         "percentile_provisional": route.get("percentile_provisional"),
-        "percentile_text": percentile_text(route, mode),
+        "percentile_text": percentile_text(route, mode, unit),
         "low_data": route["low_data"],
         "hotspots": len(route["hotspots"]),
-        "data_notes": list(route["data_notes"]),
+        "data_notes": [convert_text(n, unit) for n in route["data_notes"]],
     }
 
 
 def summary_html(card: dict, mode: str) -> str:
     """The summary card as accessible HTML (no colour-only information)."""
     c = card["crashes"]
-    nc = "".join(f"<li>{x['reason']}: {x['km']:.2f} km</li>" for x in card["not_covered"]) or "<li>None</li>"
+    w = UNIT_WORD[card.get("unit", "km")]
+    nc = "".join(f"<li>{x['reason']}: {x['length']}</li>" for x in card["not_covered"]) or "<li>None</li>"
     ppl = "".join(f"<tr><th scope='row'>{p['who']}</th><td>{p['injured']:g}</td><td>{p['killed']:g}</td></tr>"
                   for p in card["people"])
     dur = f" · about {card['duration_min']:.0f} min" if card["duration_min"] else ""
     return f"""
 <div class="cc-card">
-  <p class="cc-kicker">Route {card['route_index'] + 1}: {card['length_km']:.2f} km{dur} · {MODE_NOUN[mode]}</p>
-  <p class="cc-big"><strong>{fmt(card['crashes_per_km'])}</strong> recorded crashes per covered km</p>
+  <p class="cc-kicker">Route {card['route_index'] + 1}: {card['length']}{dur} · {MODE_NOUN[mode]}</p>
+  <p class="cc-big"><strong>{fmt(card['crashes_per_unit'])}</strong> recorded crashes per covered {w}</p>
   <p class="cc-small">Counting {card['primary_label']}, 2021–2025.</p>
+  <p class="cc-small">Crashes in which someone was injured or killed: <strong>{fmt(card['injury_fatal_per_unit'])}</strong>
+    per covered {w}. People injured: <strong>{fmt(card['persons_injured_per_unit'])}</strong> per covered {w};
+    killed: <strong>{fmt(card['persons_killed_per_unit'], 2)}</strong> per covered {w}.</p>
   <table class="cc-table"><caption>Recorded crashes on the covered part</caption>
     <tr><th scope="row">Total</th><td>{c['total']:g}</td></tr>
     <tr><th scope="row">Someone killed</th><td>{c['fatal']:g}</td></tr>
@@ -167,7 +262,7 @@ def summary_html(card: dict, mode: str) -> str:
     <tr><th scope="row">No injury reported</th><td>{c['no_injury']:g}</td></tr></table>
   <table class="cc-table"><caption>People hurt in all recorded crashes on the covered part</caption>
     <tr><th></th><th scope="col">Injured</th><th scope="col">Killed</th></tr>{ppl}</table>
-  <p><strong>Covered by the crash data:</strong> {card['coverage_share']:.0%} ({card['covered_km']:.2f} km).</p>
+  <p><strong>Covered by the crash data:</strong> {card['coverage_share']:.0%} ({card['covered_length']}).</p>
   <p class="cc-small">Not covered by the crash data (not the same as zero crashes):</p><ul class="cc-small">{nc}</ul>
   <p><strong>Comparison:</strong> {card['percentile_text']}</p>
 </div>"""
@@ -187,13 +282,23 @@ def severity_data(route: dict) -> pd.DataFrame:
                          "key": ["fatal", "injury", "pdo"], "count": [c["fatal"], c["injury"], pdo]})
 
 
-def alternatives_table(routes: list[dict], mode: str) -> pd.DataFrame:
+def alternatives_table(routes: list[dict], mode: str, unit: str = "km") -> pd.DataFrame:
+    a, w = UNIT_ABBR[unit], UNIT_WORD[unit]
+
+    def rate(x):
+        v = convert(x, unit, per=True)
+        return None if v is None else round(v, 2)
     rows = []
     for r in routes:
+        m = r["metrics"]
+        pi, pk = m.get("persons_injured_per_km"), m.get("persons_killed_per_km")
+        people = None if pi is None or pk is None else pi + pk
         rows.append({"Route": f"{r['route_index'] + 1}" + (" (recommended)" if r["route_index"] == 0 else ""),
-                     "km": round(r["distance_km"], 2),
+                     f"Length ({a})": round(convert(r["distance_km"], unit), 2),
                      "minutes": None if r.get("duration_min") is None else round(r["duration_min"]),
-                     "Crashes per covered km": r["metrics"]["crashes_per_km"],
+                     f"Crashes per covered {w}": rate(m["crashes_per_km"]),
+                     f"Injury or fatal crashes per covered {w}": rate(m["injury_fatal_per_km"]),
+                     f"People injured or killed per covered {w}": rate(people),
                      "Crashes (total)": r["crashes"]["total"],
                      "Killed or injured (crashes)": r["crashes"]["injury"] + r["crashes"]["fatal"],
                      "Covered": f"{r['coverage']['coverage_share']:.0%}",
@@ -210,11 +315,11 @@ def _line_xy(geom: dict):
     return mercator(c[:, 0], c[:, 1])
 
 
-def map_layers(result: dict, selected: int = 0) -> dict:
+def map_layers(result: dict, selected: int = 0, unit: str = "km") -> dict:
     """Layers for the map: route lines, not-covered sections, crash points, hotspots, endpoints."""
     routes = result.get("routes") or []
     out = {"routes": {"xs": [], "ys": [], "index": [], "label": []},
-           "not_covered": {"xs": [], "ys": [], "reason": [], "km": []},
+           "not_covered": {"xs": [], "ys": [], "reason": [], "km": [], "length": []},
            "points": pd.DataFrame(columns=["x", "y", "color", "size", "date", "hour", "severity", "injured", "killed"]),
            "hotspots": pd.DataFrame(columns=["x", "y", "name", "injury_crashes", "flags"]),
            "endpoints": pd.DataFrame(columns=["x", "y", "label", "role"])}
@@ -234,6 +339,7 @@ def map_layers(result: dict, selected: int = 0) -> dict:
         out["not_covered"]["reason"].append(NOT_COVERED_LABELS.get(s["status"], s["status"])
                                             + " (not covered by the crash data)")
         out["not_covered"]["km"].append(round(s["km"], 2))
+        out["not_covered"]["length"].append(fmt_length(s["km"], unit))
     pts = sel.get("crash_points") or []
     if pts:
         df = pd.DataFrame(pts)
@@ -250,7 +356,8 @@ def map_layers(result: dict, selected: int = 0) -> dict:
     if sel["hotspots"]:
         h = pd.DataFrame(sel["hotspots"])
         x, y = mercator(h["lon"], h["lat"])
-        flags = ["; ".join(f for f, on in (("shape changes with clustering settings", a), ("spread out (>1 km)", b))
+        spread = f"spread out (>{convert_text('1 km', unit)})"
+        flags = ["; ".join(f for f, on in (("shape changes with clustering settings", a), (spread, b))
                            if on) or "none" for a, b in zip(h["parameter_sensitive"], h["diffuse_extent"])]
         out["hotspots"] = pd.DataFrame({"x": x, "y": y, "name": h["name"], "injury_crashes": h["injury_crashes"],
                                         "flags": flags})

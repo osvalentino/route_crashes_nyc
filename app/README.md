@@ -10,6 +10,15 @@ Code: `app/app.py` (UI only) and `src/crashcommute/app_logic.py` (summary card, 
 presets-only switch, result cache, progressive scoring; unit-tested in `tests/test_app_logic.py`).
 Screenshots: `app/screenshots/`.
 
+**Units (km | mi).** The toggle next to the travel mode switches every displayed distance between kilometres
+(the default, as on the website) and miles: route, covered and not-covered lengths, crashes, injury/fatal crashes
+and people per covered km or mile (summary card and alternatives table), the percentile sentence and its
+length bin (for example 1.5–3 km → 0.9–1.9 mi), the map's not-covered hover, the hotspot "spread out" flag and
+any distance inside a data note. It is display only (`app_logic.convert`, 1 mi = 1.609344 km): switching
+re-renders the current result and keeps the selected route, with no re-scoring and no ORS requests. Scores,
+percentiles and published data stay in km, so percentiles are the same in either unit. Screenshots:
+`desktop_12_units_km.png`, `desktop_13_units_mi.png`.
+
 ## Run locally
 
 ```bash
