@@ -58,24 +58,6 @@ HEADER_CSS = """
 #sidebar-button, .sidebar-button {display: none !important;}
 """
 
-HOW_TO_READ = f"""
-**How to read this**
-
-* Counts are **crashes recorded by NYPD in 2021–2025** on the streets this route uses: crashes
-  involving pedestrians (walk), cyclists and e-bike/e-scooter riders (bike) or all crashes (drive).
-  They describe how common recorded crashes were along the route, not what will happen on your trip.
-* **Crashes per covered km** divides by the length that has crash data. Grey dashed stretches are
-  **not covered by the crash data** (park paths, separate paths, some highway ramps): that is not the
-  same as zero crashes.
-* Highways and bridges use each road's average recorded crash rate in both directions, so those counts
-  can be fractional and are not drawn as points.
-* The **percentile** compares the route with reference routes of similar length across all of NYC
-  (200 per mode).
-* Dots are individual crashes (darker and larger = more severe); diamonds mark the centre of an
-  injury-crash cluster (hotspot).
-
-[Methods and limitations on the project website]({al.METHODS_URL})
-"""
 
 
 def _endpoint_box(name: str) -> pn.widgets.AutocompleteInput:
@@ -104,6 +86,11 @@ class CommuteApp:
 
     # ------------------------------------------------------------------ widgets
     def _build_widgets(self):
+        self.units = pn.widgets.RadioButtonGroup(name="Units", options={"km": "km", "mi": "mi"}, value="km",
+                                                 button_type="default", button_style="outline", width=110,
+                                                 sizing_mode="fixed")
+        self.units.param.watch(lambda e: self._on_units(), "value")
+        self.how_to_read = pn.pane.Markdown(al.how_to_read("km"), styles={"font-size": "0.85rem"})
         self.mode = pn.widgets.RadioButtonGroup(name="Travel mode", options={"Walk": "walk", "Bike": "bike",
                                                                                "Drive": "drive"},
                                                 value="walk", button_type="primary", button_style="outline")
@@ -158,7 +145,7 @@ class CommuteApp:
         p.toolbar.logo = None
         self.src = {k: ColumnDataSource(v) for k, v in {
             "alt": {"xs": [], "ys": [], "label": []}, "sel": {"xs": [], "ys": [], "label": []},
-            "nc": {"xs": [], "ys": [], "reason": [], "km": []},
+            "nc": {"xs": [], "ys": [], "reason": [], "km": [], "length": []},
             "pts": {c: [] for c in ("x", "y", "color", "size", "date", "hour", "severity", "injured", "killed")},
             "hot": {c: [] for c in ("x", "y", "name", "injury_crashes", "flags")},
             "end": {c: [] for c in ("x", "y", "label", "role")}}.items()}
@@ -173,7 +160,7 @@ class CommuteApp:
         end = p.scatter("x", "y", source=self.src["end"], marker="circle", size=15, fill_color="white",
                         line_color="#111", line_width=3)
         p.add_tools(HoverTool(renderers=[alt, sel], tooltips=[("", "@label")]),
-                    HoverTool(renderers=[nc], tooltips=[("", "@reason"), ("Length", "@km km")]),
+                    HoverTool(renderers=[nc], tooltips=[("", "@reason"), ("Length", "@length")]),
                     HoverTool(renderers=[pts], tooltips=[("Date", "@date"), ("Hour", "@hour"),
                                                          ("Severity", "@severity"), ("People injured", "@injured"),
                                                          ("People killed", "@killed")]),
@@ -371,7 +358,7 @@ class CommuteApp:
             self.route_pick.value = 0
         self._select(self.route_pick.value, zoom=True)
         if len(routes) > 1:
-            self.alt_table.object = al.alternatives_table(routes, result["query"]["mode"])
+            self.alt_table.object = al.alternatives_table(routes, result["query"]["mode"], self.units.value)
             self.alt_box.visible = True
         else:
             self.alt_box.visible = False
@@ -393,7 +380,8 @@ class CommuteApp:
                 route["sections"] = self._sections_cache[key]
             else:
                 pn.state.execute(partial(self._load_sections, self.preset_entry, route["route_index"]))
-        lay = al.map_layers(self.result, selected=route["route_index"])
+        unit = self.units.value
+        lay = al.map_layers(self.result, selected=route["route_index"], unit=unit)
         others = [i for i, ri in enumerate(lay["routes"]["index"]) if ri != route["route_index"]]
         mine = [i for i, ri in enumerate(lay["routes"]["index"]) if ri == route["route_index"]]
         pick = lambda ids: {k: [lay["routes"][k][i] for i in ids] for k in ("xs", "ys", "label")}  # noqa: E731
@@ -403,7 +391,7 @@ class CommuteApp:
         self.src["hot"].data = {c: list(lay["hotspots"][c]) for c in self.src["hot"].data}
         if zoom and (b := al.bounds(lay)):
             self._zoom(*b)
-        card = al.summary_card(route, mode)
+        card = al.summary_card(route, mode, unit)
         self.summary.object = al.summary_html(card, mode)
         h = al.hourly_data(route)
         self.hour_src.data = {"h": [f"{i:02d}" for i in h["hour"]], "count": list(h["count"]),
@@ -415,8 +403,18 @@ class CommuteApp:
         sv = al.severity_data(route)
         self.sev_src.data = {"severity": list(sv["severity"]), "count": list(sv["count"]),
                              "color": [al.SEVERITY_COLORS[k] for k in sv["key"]]}
-        self.notes.object = "**Data notes**\n\n" + "\n".join(f"* {n}" for n in route["data_notes"])
+        self.notes.object = "**Data notes**\n\n" + "\n".join(f"* {n}" for n in card["data_notes"])
         self.notes.visible = self.charts.visible = True
+
+    def _on_units(self):
+        """Display units changed: re-render the current result and selected route (no re-scoring, no zoom)."""
+        unit = self.units.value
+        self.how_to_read.object = al.how_to_read(unit)
+        if not self.result:
+            return
+        if len(self.result["routes"]) > 1:
+            self.alt_table.object = al.alternatives_table(self.result["routes"], self.result["query"]["mode"], unit)
+        self._select(self.selected)
 
     def _zoom(self, x0, x1, y0, y1):
         """Show this box without distortion: widen one axis to the plot's pixel aspect ratio."""
@@ -437,17 +435,17 @@ class CommuteApp:
         if self.preset_entry is entry and self.selected == idx:
             route = next(r for r in self.result["routes"] if r["route_index"] == idx)
             route["sections"] = secs
-            self.src["nc"].data = al.map_layers(self.result, selected=idx)["not_covered"]
+            self.src["nc"].data = al.map_layers(self.result, selected=idx, unit=self.units.value)["not_covered"]
         self.status.object = f"Preset: **{entry['title']}**. {entry['description']}"
 
     # ------------------------------------------------------------------ layout
     def view(self):
         controls = pn.Column(
             pn.pane.Markdown("Recorded crashes along a route in New York City, 2021–2025."),
-            self.alert, self.mode, self.box["origin"], self.matched["origin"], self.box["destination"],
+            self.alert, pn.Row(self.mode, self.units), self.box["origin"], self.matched["origin"], self.box["destination"],
             self.matched["destination"], pn.Row(self.swap, self.reset), self.go, self.click_hint,
             pn.layout.Divider(), self.preset, self.preset_go, pn.layout.Divider(),
-            pn.pane.Markdown(HOW_TO_READ, styles={"font-size": "0.85rem"}),
+            self.how_to_read,
             styles={"flex": "1 1 300px", "max-width": "440px"}, min_width=260)
         results = pn.Column(
             pn.Row(self.spinner, self.status), self.map_pane, self.legend, self.route_pick,
