@@ -52,8 +52,8 @@ require compatible policy and matching-context hashes. See the
 
 `manifest.json` records each file’s size, rows, checksum and source provenance.
 Do not mix network builds: all element IDs refer to the specific published graph.
-The original nine Phase 2a/2b/3 outputs remain byte-identical to their matching
-phase-manifest entries; later reference and crash-point files have their own
+The original nine street, corridor and hotspot outputs remain byte-identical to their matching
+analysis-manifest entries; later reference and crash-point files have their own
 provenance. Read and verify the relevant entry rather than treating the original
 publication commit as the source of every later file.
 
@@ -62,8 +62,8 @@ Raw graph/query caches, original pipeline inputs and detailed hotspot assignment
 remain outside Git. `crashes_snapped.parquet` is a later reconstruction: tie
 reconciliation reproduces published segment/node/hourly totals, while the exact
 assignment of otherwise indistinguishable tied incidents is not unique. It is
-not a byte-identical replacement for the original Phase 3 input. Strict historical
-Phase 3 reproduction needs inputs matching `phase3_manifest.json` hashes.
+not a byte-identical replacement for the original hotspot input. Strict historical
+hotspot reproduction needs inputs matching `phase3_manifest.json` hashes.
 
 For current consumption:
 
@@ -76,7 +76,7 @@ references = pd.read_parquet(config.PUBLISHED_DIR / "reference_routes.parquet")
 example = presets.load_preset("walk-penn-grand-central")
 ```
 
-Follow the root README for deliberate pipeline rebuilds; publish selected results
+Follow the [reproduction guide](../../docs/reproduce.md) for deliberate pipeline rebuilds; publish selected results
 and their manifest together. After updating the published snapshot, run
 `python -m crashcommute.site_assets` and `python src/crashcommute/site_verify.py`
 before rendering. The checks reject stale website assets.

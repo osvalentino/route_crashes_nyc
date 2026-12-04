@@ -1,6 +1,6 @@
 # Explicit sidewalk and crossing context — 2026-11-18
 
-> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). Current published scoring is v4 with 461 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
+> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). The finalized November 28 snapshot uses v4 with 600 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
 
 Current policy: `waytype-parent-links-v2`. Walking ORS type-7 pieces can now use
 explicit parent-street or junction evidence, rather than remaining entirely

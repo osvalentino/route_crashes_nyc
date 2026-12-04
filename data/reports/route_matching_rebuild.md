@@ -1,6 +1,6 @@
 # Path-aware reference rebuild
 
-> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). Current published scoring is v4 with 461 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
+> Historical November 18 evidence (v1/v2, 150-route cohort; sidewalk audit: 50 walking routes). The finalized November 28 snapshot uses v4 with 600 references. These saved counts and coverage values are not current results. See the [current reference report](reference_routes_report.md) and [v4 contract](../../docs/interfaces.md).
 
 Scoring policy: `waytype-parent-links-v2`. Same 150 OD reference cohort; 149 routes have complete type metadata.
 

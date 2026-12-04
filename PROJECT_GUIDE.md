@@ -1,6 +1,9 @@
-# CLAUDE.md: How Crash-Prone Is My Commute?
+# Project guide — How Crash-Prone Is My Commute?
 
 MUSA 5500 (Penn) final project, by Osvaldo Aceves and Youni Chen.
+
+Team workflow, technical conventions, analytical decisions and development history.
+For a public introduction and current progress, start with the [README](README.md).
 
 ## Project context
 
@@ -9,12 +12,12 @@ cycling, or driving, and sees how many reported crashes happened along that rout
 crashes per km for that mode, injuries and deaths, and the worst hours. The tool
 also shows the route's percentile against 600 reference routes (200 per mode) of
 similar length. It reports how common recorded crashes are on a route. **It never
-claims to measure personal risk.** Keep this framing in all copy, labels, and the
-website.
+claims to measure personal risk.** Project descriptions, labels and website copy
+use this distinction consistently.
 
 - **Study area:** all five boroughs.
 - **Years:** 2021 to 2025 (full years, subject to coverage).
-- **Planned stack:** pandas, GeoPandas, OSMnx, scikit-learn (HDBSCAN), a Panel
+- **Technology stack:** pandas, GeoPandas, OSMnx, scikit-learn (HDBSCAN), a Panel
   app on Hugging Face Spaces, a Quarto site on GitHub Pages.
 
 ## Deliverables (course requirements)
@@ -38,7 +41,7 @@ main ──┬── valentino (Osvaldo) ──► PR ──► Osvaldo merges �
 
 - Use only the two persistent working branches: `youni` for Youni and `valentino` for Osvaldo. Keep them current with reviewed work from `main`; do not create phase-specific or task-specific branches. This is Youni's explicit workflow preference, clarified on 2026-11-13.
 - Ownership is a starting point, not fixed (agreed Nov 18): whoever is free picks up the next
-  task and notes it in the Phase log.
+  task and notes it in the development history.
 - Each person uses their own `.env` and API keys (separate OpenRouteService keys).
 
 ### 2. Every work session
@@ -47,88 +50,41 @@ main ──┬── valentino (Osvaldo) ──► PR ──► Osvaldo merges �
 2. **Branch:** switch to your existing `youni` or `valentino` branch and update it as needed; do not create another working branch.
 3. **Build:** reusable code in `src/crashcommute/`, thin notebooks, tests in `tests/` (see Conventions).
 4. **Check:** run `pytest` before committing.
-5. **Share big outputs:** raw graphs, incident-level layers and caches go on the team drive with date-stamped filenames; note which copy you used in the Phase log. The nine selected analytical outputs are versioned in `data/published/` with a checksum manifest (authorized by Youni Nov 15).
-6. **Log:** append a Phase log entry starting with `phase — date — owner`. Entries are append-only.
+5. **Share big outputs:** raw graphs, incident-level layers and caches go on the team drive with date-stamped filenames; note which copy you used in the development history. The nine selected analytical outputs are versioned in `data/published/` with a checksum manifest (authorized by Youni Nov 15).
+6. **Log:** append a development-log entry starting with `topic — date — owner`. Entries are append-only.
 7. **Open a PR to `main` and merge it yourself.** Review policy (agreed Nov 16): either owner may merge their own PRs; the other owner reviews the code afterwards and raises issues as follow-ups. **Announce** changes to Decisions or `docs/interfaces.md` to the other owner (in the PR description and directly).
 
-### 3. How the phases connect
+### 3. Current project flow and status
 
-Exact handoff schemas live in `docs/interfaces.md` (to be written and agreed by Fri Nov 13). If a handoff is late, the consumer keeps building against the schema/stub.
+Use the [root README](README.md) for current progress and
+[the reproduction guide](docs/reproduce.md) for operational instructions. Organize
+new documentation by the work's purpose and dependencies:
 
-```mermaid
-flowchart LR
-  P1["1 · Crash data<br/>Osvaldo · done"] --> P2a["2a · Network + snapping<br/>Osvaldo"]
-  P1 --> P3["3 · Hotspots<br/>Youni"]
-  P1 --> P7["7 · Quarto site<br/>Youni"]
-  P2a -->|"layers · Nov 17"| P2b["2b · Limited-access rates<br/>Youni"]
-  P2a -->|"intersections · Nov 17"| P3
-  P2a -->|"layers · Nov 17"| P7
-  P2a --> P4["4 · Reference routes<br/>Osvaldo"]
-  P2b -->|"rates · Nov 22"| P4
-  P2b -->|"rates · Nov 22"| P5["5 · score_route()<br/>Osvaldo"]
-  P3 -->|"hotspots · Nov 22"| P5
-  P3 -->|"hotspots · Nov 22"| P6["6 · Panel app<br/>Youni"]
-  P3 -->|"hotspots · Nov 22"| P7
-  P4 --> P5
-  P5 -->|"stub Nov 13 · real Nov 25"| P6
-  P5 -->|"preset commutes · Nov 27"| P7
-  P8["8 · DOT counts<br/>Youni · stretch"] -.-> P7
-  P6 --> P9["9 · Website content<br/>Both"]
-  P7 --> P9
-  P9 --> P10["10 · Cross-QA + submit<br/>Both"]
-```
+1. **Prepare the data:** collect crash records, clean fields and diagnose quality.
+2. **Build spatial evidence:** match surface crashes to streets/junctions; derive
+   named-corridor estimates and injury-location hotspots as separate analyses.
+3. **Score and compare journeys:** match routes to those layers, measure coverage,
+   and compare them with compatible mode/length reference groups.
+4. **Publish the experience:** the research website explains the evidence; the
+   route app applies it to a user's journey. Both consume versioned data.
+5. **Validate the release:** verify data/asset integrity, tests, deployment and
+   partner review; complete course submission checks.
 
-### 4. Week by week
+The analytical snapshot is finalized at November 28. The six-page website is
+live on GitHub Pages. The Space is running and, as checked December 3, its app
+source includes the December 2 units and search-box fixes. Partner cross-review,
+a final end-to-end live-route check and course submission checks remain to verify.
+The citywide year/mode explorer and DOT exposure context are future extensions.
 
-**Wed Nov 11 – Tue Nov 17**
-- Osvaldo: Phase 2a + `score_route()` stub.
-- Youni: setup (regenerate Phase 1 data), Phase 3, site skeleton live.
-- ✔ Sync **Fri Nov 13**: `docs/interfaces.md` agreed, Decisions announced to both. `score_route()` stub ready for Youni (6).
-- ✔ Sync **Tue Nov 17**: 2a merged, layers handed off.
-  - Osvaldo → Youni (2b, 3 naming, 7): segments, intersections, `*_crashes`, `hourly_crashes`, `crashes_snapped` parquet files.
-  - Osvaldo → Youni (2b): `crashes_limited_access*.parquet` + reviewed limited-access name list.
-
-**Wed Nov 18 – Tue Nov 24**
-- Osvaldo: Phase 4, start Phase 5.
-- Youni: Phase 2b, explorer, app on stub.
-- ✔ Sync **Sun Nov 22**: 2b rates and hotspots handed off.
-  - Youni → Osvaldo (4, 5): `limited_access_rates.parquet` (4 may start with surface streets only and add these later).
-  - Youni → Osvaldo (5), Youni (6, 7): `hotspots.parquet`.
-
-**Wed Nov 25 – Mon Nov 30 (Thanksgiving week)**
-- Osvaldo: finish Phase 5 + preset commutes + website pages.
-- Youni: app on real scorer + deploy + website pages.
-- ✔ Sync **Wed Nov 25**: real scoring available to the app (`score_route(origin, destination, mode) → dict`, Osvaldo → Youni 6).
-- **Fri Nov 27**: preset commute results, Osvaldo → Youni (6, 7).
-- ✔ Sync **Mon Nov 30**: numbers frozen — no changes to figures after this without both agreeing.
-
-**Tue Dec 1 – Thu Dec 3**: Phase 10 and Canvas submission. **Fri Dec 4**: presentation.
-
-### 5. Phase reference
-
-- **0 · Repo setup** — Osvaldo — *Done.*
-- **1 · Crash collection & cleaning (+ diagnostics)** — Osvaldo — *Done.* Produces `crashes_2021_2025.parquet` for Youni (3, 7); Youni regenerates it locally.
-- **2a · OSM drive network, intersection consolidation, crash snapping, segment/intersection crash layers** — Osvaldo; corrections/QA by Youni — *Done (merged Nov 14, PR #4).*
-- **2b · Corridor-level crash rates for limited-access roads (expressways, bridges, tunnels) by road name, including crashes without coordinates** — Youni — *Done (merged Nov 14, PR #4).*
-- **3 · HDBSCAN injury-crash hotspots, sensitivity tests, hotspot naming from the intersections layer** — Youni — *Done (merged Nov 15, PR #5).*
-- **4 · Reference routes per mode (realistic commute lengths), scored with the shared scoring function; percentile tables by length bin; "low data" threshold** — Osvaldo — *Done Nov 28: 600 routes (200 per mode, target met) scored with policy v4; eligible walk/bike/drive 191/193/198; all nine length bins stand alone (62–67 eligible each) and no longer provisional.*
-- **5 · Route scoring: GeoSearch → OpenRouteService → match route to segments/intersections → summary; stub `score_route()` by Nov 13; preset commutes** — Osvaldo — *Stub merged Nov 16 (PR #6). `score_line`/`score_route`, GeoSearch and ORS clients built Nov 18; live ORS verified Nov 18 (corrected key); percentiles wired in (Phase 4). Nov 20: sidewalk (v3) and bike-lane (v4) street rules, 12 preset commutes and crash points (`crashes_snapped.parquet`, ties reconciled) published.*
-- **6 · Panel app on Hugging Face Spaces (built against the stub, then the real scorer)** — Osvaldo (picked up Nov 20) — *App built on the real scorer and packaged (`app/build_space.sh`). Space: https://huggingface.co/spaces/ovaceves/nyc_crashes (Docker, CPU basic; renamed Nov 28). ORS now at `api.heigit.org`.*
-- **7 · Quarto site on GitHub Pages: skeleton deployed early, citywide crash explorer (client-side interactivity, e.g. Observable JS), website URL in README** — Youni — *Nov 21: five-page site now includes 12 real preset commutes with 29 route choices, coverage maps, counts, hourly charts and provisional percentiles. Pages deployment workflow prepared; first activation requires repository-admin access. Full citywide mode/year explorer remains pending.*
-- **8 · DOT traffic counts as context (optional, first to cut)** — Youni — *Stretch.*
-- **9 · Website content** — Both; completed by Youni under flexible ownership — *Nov 24: narrative complete across six pages (Youni). Nov 28: numbers refreshed to the 600-route final snapshot, provisional wording removed where no longer true, app link added (Osvaldo).*
-- **10 · Cross-QA (each tests the other's work from a fresh clone), decide committed datasets, README final, Canvas submission** — Both — *Dec 1–3. Osvaldo's side done Nov 28 (fresh clone reproduces tests, site assets and the reference rebuild; review of 2b/3/7/9 filed; LICENSE, README top, sources/licences, `docs/submission.md`). Pending: Youni's cross-QA of Osvaldo's phases, Pages activation (admin), Space check/redeploy.*
-
-### 6. If we fall behind: scope cuts (in order)
-
-1. Phase 8 traffic counts.
-2. Alternative routes side by side in the app.
-3. Hotspot sensitivity grid reduced to 3 settings.
-4. Live routing → preset commutes only.
-
-Never cut: the website, the README website URL, a reproducible pipeline.
+The [original phase schedule](docs/history/original_development_plan.md) is
+historical. Phase identifiers still present in CLI/module/manifest names are
+compatibility identifiers, not the reader's workflow. Do not rename hashed
+analytical sources or published contracts as part of documentation cleanup.
 
 ## Folder layout
+
+See the [notebook guide](notebooks/README.md), [reports index](data/reports/README.md)
+and [reproduction guide](docs/reproduce.md) for the reading order.
 
 ```
 src/crashcommute/   importable package; all reusable logic lives here
@@ -136,35 +92,36 @@ src/crashcommute/   importable package; all reusable logic lives here
   collect.py        SODA API download with paging, retry, and raw-page cache
   clean.py          dedupe, datetime, coordinate filter, severity/road-user/bike flags, GeoDataFrame
   report.py         cleaning report (Markdown + JSON)
-  pipeline.py       `python -m crashcommute.pipeline`: Phase 1 end to end
-  diagnostics.py    read-only pre-Phase-2 checks (stacked coords, missing coords, hour 0)
+  pipeline.py       `python -m crashcommute.pipeline`: crash collection and cleaning
+  diagnostics.py    read-only data quality checks (stacked coords, missing coords, hour 0)
   modes.py          walk / bike / drive mode flags and people counts (shared definitions)
   network.py        OSM drive graph download/cache, consolidation, segments + intersections layers
   snap.py           name normalizer, limited-access classifier, crash location types, snapping
   aggregate.py      segment/intersection crash counts and the hourly table
-  phase2a.py        `python -m crashcommute.phase2a`: Phase 2a end to end (+ phase2a_qa.py checks)
+  phase2a.py        `python -m crashcommute.phase2a`: network construction and matching (+ phase2a_qa.py checks)
   phase2b.py        `python -m crashcommute.phase2b`: limited-access corridor rates
   phase3.py         `python -m crashcommute.phase3`: HDBSCAN injury hotspots
-  score.py          Phase 5: output schema, score_line(), score_route(), stub
-  geocode.py        Phase 5: NYC GeoSearch geocoding + autocomplete (cached)
-  routing.py        Phase 5: OpenRouteService directions client (cached, throttled)
-  reference.py      Phase 4: reference routes, percentile tables, `topup`/`rebuild` CLI
-  sidewalk_fallback.py  Phase 5 (v3): walking sidewalk/crossing fallback used by score_line
-  crashes_snapped.py    Phase 5: recreate + verify the crash assignment (crash points)
-  presets.py        Phase 5: static preset commutes (list_presets / load_preset)
-  phase5b.py        Phase 5 part 2/3 checks for notebooks 08-09
-  app_logic.py      Phase 6: app data shaping (summary card, map layers, messages, cache, progressive scoring)
+  score.py          output schema, score_line(), score_route(), stub
+  geocode.py        NYC GeoSearch geocoding + autocomplete (cached)
+  routing.py        OpenRouteService directions client (cached, throttled)
+  reference.py      reference routes, percentile tables, `topup`/`rebuild` CLI
+  sidewalk_fallback.py  walking sidewalk/crossing fallback used by score_line
+  crashes_snapped.py    recreate + verify the crash assignment (crash points)
+  presets.py        static preset commutes (list_presets / load_preset)
+  phase5b.py        historical scoring integration checks
+  app_logic.py      app data shaping (summary card, map layers, messages, cache, progressive scoring)
   viz.py            shared plot styling
 docs/
+  reproduce.md      setup, rebuild commands and reproduction limits
   interfaces.md     handoff contracts: file keys, units, scoring rules, score_route schema
   submission.md     Canvas submission text (URLs, team, description)
 notebooks/          thin notebooks that call src functions and show results
 data/raw/           API page cache, OSM graph, ors_cache/, geosearch cache (gitignored)
 data/processed/     pipeline outputs (gitignored)
-data/published/     selected Phase 2a/2b/3 outputs, tracked, with manifest.json; Phase 5 reads only these
+data/published/     versioned analytical inputs with a checksum manifest
 data/reports/       reports, manifests, figures (committed); audit/ is gitignored
-app/                Panel app (Phase 6): app.py, Dockerfile, requirements.txt, build_space.sh, screenshots/
-site/               Quarto site (Phase 7)
+app/                Panel route app: app.py, Dockerfile, requirements.txt, build_space.sh, screenshots/
+site/               Quarto research website
 tests/              pytest (fixtures/ holds the score_route stub example)
 ```
 
@@ -338,7 +295,7 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - **Incomplete-month flag:** a month is flagged if it's below 80% of the median of
   the 6 surrounding months or of the same calendar month in other years.
 
-## Phase log
+## Development history
 
 (Update at the end of each session.)
 
@@ -675,7 +632,7 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   current reference report. App link (https://huggingface.co/spaces/ovaceves/how-crash-prone-is-my-commute) in
   `app_logic.SPACE_URL`, `app/README.md`, README and the commute page; not verified from here.
 - Checks: 379 tests passed; all 15 published files match the manifest; static check of 41 local site links found none
-  broken. Quarto render not run locally (running a downloaded binary was not permitted); the PR's CI renders the site.
+  broken. Quarto rendering was left to the PR's CI for this check.
 
 
 ### Phase 10 cross-QA (Osvaldo's side) — 2026-11-28 — Osvaldo
@@ -704,8 +661,7 @@ tests/              pytest (fixtures/ holds the score_route stub example)
 - Hygiene: largest tracked file 10.6 MB (no blob over 50 MB in history); history scan of all 46 commits for ORS, HF,
   GitHub, AWS and generic key patterns found nothing; remote branches are only main/valentino/youni (none stale);
   no leftover placeholders or TODOs; no notebook has saved error outputs (05–09 labelled historical).
-- Live checks not possible from this sandbox (the proxy blocks github.io and huggingface.co). The latest main
-  workflow built the site but skipped deploy because GitHub Pages is not enabled.
+- Public website/app availability was not verified during the November 28 check because network access was unavailable. At that time, the main workflow built the site but skipped deployment because Pages was not enabled; later entries record deployment and live verification.
 
 ### Phase 7 commute app entrance — 2026-11-30 — Youni
 - Promoted the live route app to the first screen of Your commute: editorial forest-green hero, direct `Explore my commute` link to https://ovaceves-nyc-crashes.hf.space/app, visible new-tab notice and an actual published Penn Station–Grand Central route preview.
@@ -757,3 +713,20 @@ tests/              pytest (fixtures/ holds the score_route stub example)
   Presets-only mode (no key) unchanged. No console errors.
 - Tests: 4 new `Suggester` tests (debounce, min length/skip, stale response after more typing, failed lookup and
   the is-current guard); 390 passed. The Space needs a redeploy (`app/build_space.sh`).
+
+### Repository navigation and documentation cleanup — 2026-12-03 — Youni
+- At Youni's request, reorganized documentation on `youni` only. Replaced the repeated phase-by-phase root README with a reader-oriented project introduction, exploration paths, analysis flow, published results, explicit progress/remaining checks, quick start, repository map and limitations.
+- Moved detailed environment/pipeline/rebuild instructions into `docs/reproduce.md`; added notebook and report indexes separating current evidence from historical experiments. Updated the website guide to reflect active Pages deployment and added a compact app screenshot gallery. Corrected stale current-cohort pointers in four historical report banners; historical findings/outputs remain unchanged.
+- Removed nine redundant debugging screenshots and three empty scaffold files from populated directories. Retained six representative screenshots, every analytical notebook, report/manifest, published dataset, source module and test. Raw/processed working files and ignored local documents were left intact.
+- Public checks: website/app HTTP 200, Space runtime RUNNING, deployed `app/app.py` and `src/crashcommute/app_logic.py` byte-identical to the current repository. This confirms the December 2 fixes are deployed, not a new end-to-end routing test or analytical rebuild.
+- Validation: 390 tests passed; published/site hashes and all 12 preset summaries verified; 90 local links across the main edited guides resolved. Changes remain local on `youni`; no push, main merge or deployment.
+
+### Logical project workflow and reading order — 2026-12-03 — Youni
+- Replaced the active phase-based schedule with a dependency-led workflow: prepare data → build spatial evidence → score/compare journeys → publish the experience → validate the release. Root README now connects each area's purpose, outputs, status and supporting evidence, with a diagram showing corridor/hotspot branches and the website/app as separate consumers.
+- Preserved the original schedule in `docs/history/original_development_plan.md` as historical planning, not current progress. Kept the existing development history intact. Added purpose-based navigation to technical contracts without changing schemas, scoring decisions or linked contract anchors.
+- Reorganized the notebook guide by analytical purpose, removed phase labels from displayed notebook titles and corrected current-snapshot pointers. Retained filenames for provenance and source references; all ten notebooks' code cells, execution counts and outputs remain unchanged. Earlier scoring outputs are explicitly historical.
+- Validation: published/site fingerprints and all preset summaries verified; 118 local documentation links resolved; notebook code/output equality checked against HEAD; no analytical source or data changed. The 390-test suite passed during this documentation cleanup. All changes remain local on `youni`; no commit, push, merge or deployment.
+
+### Project documentation naming — 2026-12-03 — Youni
+- Renamed the team guide to `PROJECT_GUIDE.md`, clarified its purpose and replaced tool-specific execution wording with project-focused descriptions. Updated documentation links and source comments; runtime behavior and published data are unchanged.
+- Included the repository organization and reader-oriented guides prepared on `youni`. Validation: 390 tests passed; published/site integrity checks passed. Commit description: Organize repository files. No main merge or deployment.

@@ -44,7 +44,7 @@ BINS = {  # ORS route length (km); lower bound inclusive, upper exclusive (last 
 }
 DETOUR = 1.3                 # route length / straight-line distance used to aim at a bin
 RING = 0.15                  # destination annulus: straight-line target ± 15%
-TARGET_PER_MODE = 200        # while the ORS key allows 200 requests/day (see CLAUDE.md)
+TARGET_PER_MODE = 200        # sample target per mode (see PROJECT_GUIDE.md)
 SEED = 5500
 QUOTA_RESERVE = 25           # stop sampling when ORS reports fewer than this many requests left
 MIN_ELIGIBLE = 50            # merge bins with fewer eligible reference routes
