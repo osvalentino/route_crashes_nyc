@@ -295,7 +295,7 @@ def add_location_columns(df: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Snapping
 # --------------------------------------------------------------------------- #
-INTERSECTION_RADIUS_M = 25  # R, chosen from the data in Phase 2a (see CLAUDE.md / snapping report)
+INTERSECTION_RADIUS_M = 25  # R, chosen from the data in Phase 2a (see PROJECT_GUIDE.md / snapping report)
 SEGMENT_NAME_RADIUS_M = 50
 SEGMENT_NEAREST_RADIUS_M = 25
 OUTCOMES = ["node", "segment_name_match", "segment_nearest", "unsnapped", "limited_access"]

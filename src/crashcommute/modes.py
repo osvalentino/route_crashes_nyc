@@ -1,4 +1,4 @@
-"""Travel-mode crash definitions (Phase 2a decisions; see CLAUDE.md).
+"""Travel-mode crash definitions (Phase 2a decisions; see PROJECT_GUIDE.md).
 
 - walk  = ped_injured_or_killed
 - bike  = cyclist_injured_or_killed OR (other_injured_or_killed AND a bike, e-bike,

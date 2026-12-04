@@ -1,7 +1,25 @@
-# Phase 2a handoff interfaces
+# Data and scoring contracts
 
 Implementation contract for the `youni` branch. Changes to the shared analytical
 decisions and final acceptance require review by both owners in the PR.
+
+## Find the relevant contract
+
+This is a technical reference with dated amendments, not a project progress list.
+Follow the [root README](../README.md#follow-the-project) for the logical workflow.
+Legacy phase labels below identify existing contracts and preserve linked anchors.
+Later amendments override earlier definitions where explicitly stated.
+
+| Topic | Read |
+|---|---|
+| Network elements and crash counts | [Output files](#output-files) and [counts](#counts-and-meaning) |
+| Named-corridor evidence | [Corridor contract](#phase-2b-output-contract) |
+| Injury-location evidence | [Hotspot contract](#phase-3--injury-location-hotspots) |
+| Route results | [Result schema and scoring](#phase-5--score_route-output-schema-and-scoring-rules) |
+| Current matching behavior | [Wide-street chaining](#chaining-across-wide-streets-confirmed-decision) and [cycleway context](#bike-lanes-beside-a-street-policy-v4) |
+| Current reference rules | [Bins and eligibility amendment](#reference-bins-eligibility-and-the-top-up-cli) and [final cohort report](../data/reports/reference_routes_report.md) |
+| App integration | [App support](#phase-6--app-support-nov-20-osvaldo) |
+
 
 ## Reproduce and identify a run
 
@@ -221,7 +239,7 @@ the published subset does not include incident records or raw regeneration cache
 Owner: Osvaldo. Code: `src/crashcommute/score.py` (schema, `score_line`, `score_route`,
 `score_route_stub`), `geocode.py`, `routing.py`. Inputs are read **only** from
 `data/published/` through `config.PUBLISHED_DIR`. Changes here are announced to the other
-owner (review policy in CLAUDE.md).
+owner (review policy in PROJECT_GUIDE.md).
 
 ### Calling it (Phase 6)
 

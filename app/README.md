@@ -1,4 +1,4 @@
-# Phase 6 app: "How crash-prone is my commute?"
+# Interactive route app
 
 A Panel app over `crashcommute.score.score_route()`: pick walk/bike/drive, type a start and an end
 (GeoSearch suggestions appear in a list under the box) or click the map, and see the recorded crashes along each ORS route (2021–2025):
@@ -8,7 +8,7 @@ hotspot centres, alternatives side by side. Twelve preset commutes work with no 
 
 Code: `app/app.py` (UI only) and `src/crashcommute/app_logic.py` (summary card, map layers, messages,
 presets-only switch, result cache, progressive scoring; unit-tested in `tests/test_app_logic.py`).
-Screenshots: `app/screenshots/`.
+A compact [screenshot gallery](screenshots/README.md) shows desktop modes, mobile layout and the units toggle.
 
 **Start/end boxes.** Each box is a plain text input. About 0.4 s after you stop typing (3+ characters, not an
 intersection), the app asks GeoSearch for up to 6 matches in a worker thread and lists them in a select under the
